@@ -5073,6 +5073,9 @@ addition guessing which set it joins. T-W9 joins the **bulleted** set, not the p
   can be filled in from any recent run. One cost to know about: a bridge that misses the 5 s window fails the case
   with *"did not report ready"* rather than slowing it, so a slow runner shows up as a red leg,
   never as a quiet delay.
+  `tests/test_review_workflow_cli_contract.py` (no sockets) follows the same rule for every child
+  environment it builds, since relying on `LOCALAPPDATA` there overwrote a developer's real
+  `egress.json`; below platformdirs 4.8 its cases fail on Windows rather than write.
 - **KBR-272 (egress + CONNECT proxy, T-W5):** `tests/test_egress_https_proxy.py` performs real
   TLS handshakes through a local TLS CONNECT proxy — every other egress test is mocked at the
   socket layer, this module proves the unmocked path. Since T-W5 its shared fixture
