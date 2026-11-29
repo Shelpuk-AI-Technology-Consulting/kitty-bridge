@@ -74,10 +74,11 @@ def _kitty_env(config_dir: Path) -> dict[str, str]:
     """Return an environment that points kitty at an isolated config directory.
 
     kitty resolves its config directory through ``platformdirs``, which reads
-    ``XDG_CONFIG_HOME`` on Linux and ``LOCALAPPDATA`` on Windows. Both are set so
-    a developer's real ``~/.config/kitty`` is never touched by these cases —
-    destroying somebody's profiles from a test run is the one failure this file
-    must not have.
+    ``XDG_CONFIG_HOME`` on Linux and ``WIN_PD_OVERRIDE_LOCAL_APPDATA`` on Windows
+    (plain ``LOCALAPPDATA`` is ignored there). Both are set, and the result is
+    checked, so a developer's real config directory is never touched by these
+    cases — destroying somebody's settings from a test run is the one failure
+    this file must not have.
 
     ``KITTY_EGRESS_PROXY`` is cleared for the same reason the workflow binds it
     empty: it outranks the stored gateway, so a value in the developer's own
@@ -97,11 +98,14 @@ def _kitty_env(config_dir: Path) -> dict[str, str]:
 
     Returns:
         A complete environment mapping for a child process.
+
+    Raises:
+        AssertionError: When the environment would not isolate kitty.
     """
 
     env = dict(os.environ)
     env["XDG_CONFIG_HOME"] = str(config_dir)
-    env["LOCALAPPDATA"] = str(config_dir)
+    env["WIN_PD_OVERRIDE_LOCAL_APPDATA"] = str(config_dir)
     env["PYTHONIOENCODING"] = "utf-8"
     env.pop("KITTY_EGRESS_PROXY", None)
 
@@ -117,6 +121,9 @@ def _kitty_env(config_dir: Path) -> dict[str, str]:
     env["PYTHONPATH"] = (
         str(ROOT / "src") + (os.pathsep + existing if existing else "")
     )
+
+    # Checked here, not at the write sites, so that no kitty child skips it.
+    _resolved_config_dir(env, config_dir)
     return env
 
 
@@ -181,7 +188,7 @@ def config_dir(tmp_path: Path) -> Path:
     return target
 
 
-def _resolved_config_dir(env: dict[str, str]) -> Path:
+def _resolved_config_dir(env: dict[str, str], root: Path) -> Path:
     """Ask a child process where kitty will actually look for its config.
 
     Derived rather than assumed. ``platformdirs`` appends different suffixes per
@@ -191,9 +198,14 @@ def _resolved_config_dir(env: dict[str, str]) -> Path:
 
     Args:
         env: The child environment, from :func:`_kitty_env`.
+        root: The temporary directory the answer must lie inside.
 
     Returns:
         The directory kitty reads ``egress.json`` from.
+
+    Raises:
+        AssertionError: When kitty would look outside ``root``, which means the
+            redirect did not work and the directory may be a developer's own.
     """
 
     proc = subprocess.run(
@@ -206,10 +218,67 @@ def _resolved_config_dir(env: dict[str, str]) -> Path:
         env=env,
         capture_output=True,
         text=True,
+        # The child writes UTF-8 (`_kitty_env`); the locale codepage would garble a path.
+        encoding="utf-8",
         timeout=60,
     )
     assert proc.returncode == 0, proc.stderr
-    return Path(proc.stdout.strip())
+    resolved = Path(proc.stdout.strip())
+
+    # A redirect can be ignored silently, so the answer is checked before use.
+    assert resolved.resolve().is_relative_to(root.resolve()), (
+        f"refusing to run kitty: it would use {resolved}, outside the temporary "
+        f"directory {root} (on Windows this needs platformdirs 4.8 or later)"
+    )
+    return resolved
+
+
+class TestTheCasesNeverTouchARealConfigDirectory:
+    """The guard on the guard: these cases write `egress.json`, so where matters."""
+
+    def test_the_child_resolves_kitty_inside_the_temporary_directory(self, config_dir: Path):
+        """The redirect reaches the child on whichever platform this runs on."""
+
+        resolved = _resolved_config_dir(_kitty_env(config_dir), config_dir)
+        assert resolved.resolve().is_relative_to(config_dir.resolve())
+
+    def test_a_directory_outside_the_temporary_one_is_refused(self, config_dir: Path, tmp_path: Path):
+        """A redirect that lands anywhere else fails before a path is handed out."""
+
+        env = _kitty_env(config_dir)
+        with pytest.raises(AssertionError, match="refusing"):
+            _resolved_config_dir(env, tmp_path / "somewhere-else")
+
+    def test_building_an_environment_runs_the_check(
+        self, config_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ):
+        """An environment that would not isolate kitty is never handed out."""
+
+        outside = str(tmp_path / "somewhere-else")
+        monkeypatch.setattr(
+            subprocess,
+            "run",
+            lambda *args, **kwargs: subprocess.CompletedProcess(args, 0, outside, ""),
+        )
+        with pytest.raises(AssertionError, match="refusing"):
+            _kitty_env(config_dir)
+
+    def test_an_inherited_override_is_replaced(
+        self, config_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ):
+        """A runner that redirects kitty itself must not decide where these cases write."""
+
+        monkeypatch.setenv("WIN_PD_OVERRIDE_LOCAL_APPDATA", str(tmp_path / "inherited"))
+        env = _kitty_env(config_dir)
+        assert env["WIN_PD_OVERRIDE_LOCAL_APPDATA"] == str(config_dir)
+
+    def test_a_non_ascii_temporary_directory_is_read_back_intact(self, tmp_path: Path):
+        """A user name outside the locale codepage must not read as a failed redirect."""
+
+        target = tmp_path / "дом"
+        target.mkdir()
+        resolved = _resolved_config_dir(_kitty_env(target), target)
+        assert resolved.resolve().is_relative_to(target.resolve())
 
 
 class TestTheFlagsTheWrapperPasses:
@@ -345,7 +414,7 @@ class TestEgressShowExitCode:
         """
 
         env = _kitty_env(config_dir)
-        resolved = _resolved_config_dir(env)
+        resolved = _resolved_config_dir(env, config_dir)
         resolved.mkdir(parents=True, exist_ok=True)
         (resolved / "egress.json").write_text(
             json.dumps(GATEWAY_DOCUMENT), encoding="utf-8"
@@ -373,7 +442,7 @@ class TestEgressShowExitCode:
         """
 
         env = _kitty_env(config_dir)
-        resolved = _resolved_config_dir(env)
+        resolved = _resolved_config_dir(env, config_dir)
         resolved.mkdir(parents=True, exist_ok=True)
 
         for name, document in (
@@ -445,7 +514,7 @@ class TestTheConfigContract:
         """
 
         env = _kitty_env(config_dir)
-        assert _resolved_config_dir(env) == config_dir / "kitty"
+        assert _resolved_config_dir(env, config_dir) == config_dir / "kitty"
 
         written = CONFIGURE_KITTY.read_text(encoding="utf-8")
         assert '".config" / "kitty"' in written, (
