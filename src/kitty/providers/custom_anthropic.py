@@ -76,6 +76,17 @@ class CustomAnthropicAdapter(AnthropicAdapter):
     def use_native_messages(self) -> bool:
         return True
 
+    @property
+    def declares_mcp_replay_beta(self) -> bool:
+        """Declare the MCP beta, for the endpoints behind this adapter that run Claude.
+
+        An endpoint that refuses the block types themselves is not helped.
+
+        Returns:
+            True.
+        """
+        return True
+
     def build_base_url(self, provider_config: dict | None) -> str:
         if provider_config and "base_url" in provider_config:
             url = provider_config["base_url"]

@@ -730,6 +730,20 @@ class ProviderAdapter(ABC):
         return False
 
     @property
+    def declares_mcp_replay_beta(self) -> bool:
+        """Whether the bridge declares an MCP beta for replayed MCP blocks.
+
+        Another pool member can leave ``mcp_tool_use`` and ``mcp_tool_result``
+        blocks in a conversation, and an endpoint running Claude accepts them
+        only when the request declares an MCP beta (``SYSTEM_DESIGN.md``
+        section 16).
+
+        Returns:
+            False for every adapter that has not opted in.
+        """
+        return False
+
+    @property
     def upstream_wire_shape(self) -> WireShape:
         """The dialect ``translate_to_upstream`` emits on this adapter's default route.
 
