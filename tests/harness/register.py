@@ -215,6 +215,9 @@ class Trigger(Enum):
     # This backend answered a 4xx naming ``redacted_thinking`` as an unknown
     # variant, on this request or an earlier one (SYSTEM_DESIGN section 18).
     REDACTED_THINKING_UNSUPPORTED = ("redacted_thinking_unsupported", ArrangingBy.RESPONSE)
+    # The history sent to the subscription relay, or to a provider that declares
+    # the MCP beta, holds an MCP tool call or result (SYSTEM_DESIGN section 16).
+    REPLAYED_MCP_BLOCKS = ("replayed_mcp_blocks", ArrangingBy.REQUEST)
     NATIVE_TOOL_USE_FORMAT_ERROR = ("native_tool_use_format_error", ArrangingBy.RESPONSE)
     GEMINI_PROTOCOL = ("gemini_protocol", ArrangingBy.ROUTE)
     GEMINI_NON_STREAMING = ("gemini_non_streaming", ArrangingBy.REQUEST)
@@ -1505,6 +1508,20 @@ _BRIDGE_ROWS: tuple[MutationRow, ...] = (
         conditional=True,
         design_ref="§3.2.1 · §3.3.1a · §4.3 C3",
         scope=(ALL_PROVIDERS,),
+    ),
+    MutationRow(
+        id="M35",
+        site=(
+            f"{_SERVER}:_declare_mcp_replay_beta",
+            f"{_SERVER}:BridgeServer._build_upstream_headers",
+        ),
+        trigger=Trigger.REPLAYED_MCP_BLOCKS,
+        # A header row. The relay's baseline is the inbound header set;
+        # custom_anthropic's is its own. The body is untouched.
+        paths=(c.header_path("anthropic-beta"),),
+        conditional=True,
+        design_ref="§3.2.1",
+        scope=("anthropic_subscription", "custom_anthropic"),
     ),
 )
 
