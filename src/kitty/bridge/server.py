@@ -2218,6 +2218,62 @@ _SUBSCRIPTION_STRIPPED_HEADERS = frozenset(
 )
 
 
+#: Content block types Anthropic accepts only when the request declares an MCP beta.
+_MCP_BLOCK_TYPES = ("mcp_tool_use", "mcp_tool_result")
+
+#: The beta the bridge declares for them (``SYSTEM_DESIGN.md`` section 16).
+_MCP_REPLAY_BETA = "mcp-client-2025-11-20"
+
+
+def _has_mcp_blocks(body: dict) -> bool:
+    # pragma: no mutate block
+    """Return whether a Messages body replays an MCP tool call or result.
+
+    The relay reads bodies nothing has validated, so any malformed shape counts
+    as holding no such block and is left for the upstream to judge.
+
+    Args:
+        body: The parsed inbound Messages body.
+
+    Returns:
+        True when a message holds an ``mcp_tool_use`` or ``mcp_tool_result`` block.
+    """
+    messages = body.get("messages")
+    if not isinstance(messages, list):
+        return False
+    for message in messages:
+        content = message.get("content") if isinstance(message, dict) else None
+        if isinstance(content, list) and any(
+            isinstance(block, dict) and block.get("type") in _MCP_BLOCK_TYPES for block in content
+        ):
+            return True
+    return False
+
+
+def _declare_mcp_replay_beta(headers: dict[str, str], inbound: list[str]) -> dict[str, str]:
+    # pragma: no mutate block
+    """Return the upstream headers with an MCP client beta declared.
+
+    Register row M35. Every inbound ``anthropic-beta`` line is joined into one
+    header, so none is lost to a one-value-per-name header dict. A client that
+    already names an ``mcp-client-*`` value keeps its own choice.
+
+    Args:
+        headers: The headers about to be posted.
+        inbound: Every ``anthropic-beta`` value to keep, one per header line;
+            empty where the provider builds its own headers.
+
+    Returns:
+        A copy of *headers* holding exactly one ``anthropic-beta`` header.
+    """
+    lines = [line for line in inbound if line.strip()]
+    if not any(value.strip().startswith("mcp-client-") for line in lines for value in line.split(",")):
+        lines.append(_MCP_REPLAY_BETA)
+    declared = {name: value for name, value in headers.items() if name.lower() != "anthropic-beta"}
+    declared["anthropic-beta"] = ",".join(lines)
+    return declared
+
+
 def _is_subscription_provider(provider: object) -> bool:
     # pragma: no mutate block
     """Return whether a provider is the tokenless Claude Code subscription relay.
@@ -6136,9 +6192,10 @@ class BridgeServer:
 
         Every end-to-end inbound header keeps its value — including Claude
         Code's OAuth ``Authorization`` and any inbound ``x-api-key``. Only
-        the routing and framing headers of the localhost hop are dropped;
-        nothing is synthesized, so no ``x-api-key`` appears unless the
-        client sent one.
+        the routing and framing headers of the localhost hop are dropped; no
+        credential is synthesized, so no ``x-api-key`` appears unless the
+        client sent one. :func:`_declare_mcp_replay_beta` is the one later
+        addition.
 
         Args:
             request: The inbound client request.
@@ -6420,6 +6477,9 @@ class BridgeServer:
         """
         url = self._build_upstream_url(body)
         headers = self._subscription_relay_headers(request)
+        # Another member's MCP blocks stay in the history, and Anthropic refuses them undeclared (§16).
+        if _has_mcp_blocks(body):
+            headers = _declare_mcp_replay_beta(headers, request.headers.getall("anthropic-beta", []))
         # KBR-328: the quota probe gets this one member and no walk -- neither to
         # a subscription sibling nor over to a translated member.
         quota_probe = _quota_probe.get()
@@ -13076,7 +13136,11 @@ class BridgeServer:
         # Every adapter answers this; the default ignores the model and returns
         # what `build_upstream_headers` does, so only adapters that route auth
         # per model (OpenCode Go) override it.
-        return self._active_provider.build_upstream_headers_for_model(self._active_key, _route_model(cc_request))
+        headers = self._active_provider.build_upstream_headers_for_model(self._active_key, _route_model(cc_request))
+        # A native Claude-compatible endpoint receives another model's MCP blocks verbatim (§16).
+        if self._active_provider.declares_mcp_replay_beta and _has_mcp_blocks(cc_request):
+            headers = _declare_mcp_replay_beta(headers, [])
+        return headers
 
     async def _wait_out_transport_blip(self, exc: Exception, grace: TransportGrace) -> bool:
         # pragma: no mutate block

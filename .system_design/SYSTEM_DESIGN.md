@@ -2571,8 +2571,9 @@ once, validates only enough to return the normal invalid-JSON response, then pos
 using `data=` (until Anthropic refuses reasoning: the recovery contract below). It does not call model normalization, a translator, compaction, truncation, provider
 normalization, synthetic upstream authentication, or token refresh. End-to-end incoming headers —
 including Claude Code's OAuth `Authorization`, `anthropic-beta`, `anthropic-version`, and any
-incoming `x-api-key`, retained when Claude Code sent it — pass through untouched; only synthetic
-injection is forbidden, and Kitty never injects `x-api-key`. Authority/Host,
+incoming `x-api-key`, retained when Claude Code sent it — pass through untouched, and Kitty never
+injects a credential or an `x-api-key`. Its one header addition is the MCP beta described under
+*Replayed MCP blocks* below. Authority/Host,
 hop-by-hop headers, and HTTP length/framing are the sole exceptions: they cannot survive the
 localhost-to-Anthropic hop and aiohttp regenerates them. The raw relay is not available through Chat
 Completions, Responses, or Gemini ingress.
@@ -2613,6 +2614,32 @@ indistinguishable in the relay's own log line — `Handler error: 400, message='
 content-encoding: brotli (br)...'` — and Anthropic's actual status was never read. The relay
 raised before the reply, so the member was left healthy and no upstream status was recorded: the
 pool looked idle rather than broken, and the only symptom was a request that answered nothing.
+
+**Replayed MCP blocks** (observed 2026-11-27, owner-confirmed the same day). Z.AI's Messages
+endpoint (`zai_coding`, native passthrough) can leave `mcp_tool_use` and `mcp_tool_result` blocks in
+an assistant turn. Anthropic refuses them unless the request declares an MCP beta, so every later
+relayed turn got 400 "Input tag 'mcp_tool_use' ... does not match". When a relayed body holds either
+block type, the relay joins the inbound `anthropic-beta` lines into one header and, if none names an
+`mcp-client-*` value, appends `mcp-client-2025-11-20`. The body is not touched, other requests are
+handled as before, and the rule covers every relay entry (arrival, crossing, single profile,
+retries). Probed live on 2026-11-27 with the subscription login and `claude-haiku-5-5`: the history
+was refused without a beta and accepted with `mcp-client-2025-11-20`, `-2025-04-04` or `-2026-09-15`;
+with `-2025-11-20` the model read the tool result, `call_...` ids passed, and no `mcp_servers` was
+needed. Known limits: if Anthropic stops accepting the value, or the account lacks it, the 400 (log:
+"Unexpected value(s) ... for the `anthropic-beta` header") parks nobody and falls over, so the
+original symptom returns and a single profile sees the error; a client's own `mcp-client-*` value is
+trusted as it is; `mcp_tool_listing` blocks, which belong to `-2026-09-15`, do not trigger the rule;
+Z.AI's `server_tool_use` blocks are a separate, unverified matter; and a request without MCP blocks
+still keeps only one of several same-named header lines, as the relay always has.
+
+`custom_anthropic` declares the same beta for a native body holding those blocks (product owner,
+2026-11-27), through `ProviderAdapter.declares_mcp_replay_beta`. It builds its own headers, so the
+value stands alone. This serves an endpoint that runs Claude: Anthropic documents the header with
+`x-api-key`, not probed live with one. It cannot serve an endpoint that refuses the block types:
+MiniMax answered 400 "unsupported content type 'mcp_tool_use'" with this beta, with none and with a
+made-up one (2026-11-27), so such a member is still parked. Whether to remove or rewrite the blocks
+for those endpoints is undecided. Z.AI's tolerance of the header on a `custom_anthropic` profile is
+unverified. Other providers get no such header.
 
 **Recovery from a rejected relay attempt** (reproduced live 2026-11-04, owner-confirmed the same day).
 One interactive Claude Code session on a `minimax-mid` + `anthropic` pool stalled the moment a turn
@@ -2682,8 +2709,23 @@ kind, which is how this defect stayed invisible. That log reaches a file only un
   bytes. Combining them would make a security-relevant distinction implicit.
 - **Byte-preserve the body and every end-to-end header.** Decoding/re-serializing JSON changes wire
   bytes even when values are equal. Rebuilding headers risks dropping OAuth opt-ins. `x-api-key` is
-  retained if Claude Code sent it; only synthetic injection is forbidden. Routing and framing fields
+  retained if Claude Code sent it; no credential is ever injected, and the one header addition is the
+  MCP beta below. Routing and framing fields
   are excluded only because they become invalid at the new TCP destination.
+- **Declare the MCP beta rather than remove or rewrite the blocks** (product owner, 2026-11-27).
+  Removing them loses what the other model read. Turning them into assistant text would present
+  third-party web content as Claude's own words, against Anthropic's guidance to keep it in tool
+  results. Rewriting them into `tool_use`/`tool_result` pairs means splitting turns. The header keeps
+  the content in its native form and the body byte-exact, and is sent only when the body needs it, so
+  no rejected round trip is spent. The accepted cost: Anthropic receives a beta Claude Code did not
+  send, a visible exception to relaying the client's identity unchanged (register row M35).
+  `-2025-11-20` is the documented version that adds nothing else: `-2025-04-04` is deprecated and
+  `-2026-09-15` also records server tool lists.
+- **Send the beta to every `custom_anthropic` profile** (product owner asked to extend the fix,
+  2026-11-27). The adapter cannot tell what runs behind a user's URL. Risk, awaiting the owner's
+  acceptance: an endpoint that accepts these blocks without a beta but refuses this value would start
+  failing on every turn carrying them, with no retry without the header and no setting to stop it.
+  The sign is an upstream 400 naming `anthropic-beta`. No such endpoint is known.
 - **Filter a balancing pool before all startup work.** Reading excluded credentials or using an
   excluded first member for the spawn configuration would violate the Claude-only policy even if
   random selection later skipped it.
@@ -2775,7 +2817,12 @@ kind, which is how this defect stayed invisible. That log reaches a file only un
   test needs no encoder to run and reproduces the production decoding failure verbatim when no
   decoder is present. An L2 packaging test pins the `Brotli` requirement in `pyproject.toml`,
   so a fresh install cannot silently lose the decoder.
-- The step records are `.system_design/steps/kbr319_subscription_profile.md`,
+- `tests/bridge/test_glm_to_claude_history.py` pins the replayed-MCP-block rule against a fake
+  Claude that accepts those blocks only with an `mcp-client-*` beta, for the subscription relay and
+  `custom_anthropic`.
+- The step records are `.system_design/steps/custom_anthropic_mcp_replay_beta.md`,
+  `subscription_mcp_replay_beta.md`,
+  `kbr319_subscription_profile.md`,
   `kbr319_launcher_eligibility.md`, `kbr319_exact_messages_relay.md`,
   `kbr319_subscription_health.md`, `balancing_subscription_spawn_identity.md`,
   `mixed_pool_subscription_relay_failover.md`, `brotli_subscription_relay.md`, and

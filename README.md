@@ -1072,9 +1072,13 @@ This is a manual, best-effort configuration. Some IDE-specific features may not 
 
 Yes — with Claude Code. Set up the **Anthropic Claude.ai Subscription** provider (`kitty setup`), and launch with
 `kitty claude`. Kitty relays Claude Code's request to Anthropic exactly as formed, apart from removing reasoning Anthropic refuses: it translates nothing, stores no
-token, and your login stays entirely in Claude Code's hands. The profile works **only with Claude Code** — other
+token, and your login stays entirely in Claude Code's hands. One header is added when needed: if the conversation holds
+MCP tool blocks left by another model in a balancing pool (such as GLM's web reader), Kitty declares Anthropic's MCP
+beta so that Claude accepts them. The profile works **only with Claude Code** — other
 launchers refuse it, and a balancing pool used by another agent skips subscription members. Kitty with Anthropic's API
-directly (per-token billing) remains available through the `anthropic` provider.
+directly (per-token billing) remains available through the `anthropic` provider. Custom Anthropic endpoints
+(`custom_anthropic`) get the same MCP beta header; an endpoint that does not support these blocks at all (MiniMax, for
+one) still refuses them.
 
 ### "uses an Anthropic Claude.ai subscription and requires the Claude Code launcher"
 
