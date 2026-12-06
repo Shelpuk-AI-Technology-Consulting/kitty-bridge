@@ -4061,10 +4061,11 @@ class BridgeServer:
         # window (KBR-176) and exits, closing this process's output pipe;
         # this print is the documented kill site (KBR-219) — it fires before
         # the state file is written, so a slow-starting bridge died here on
-        # its first post-parent write. Swallow the BrokenPipeError and move
-        # the streams to devnull: the reader is provably gone, and an
+        # its first post-parent write. Swallow the closed-pipe error (EINVAL
+        # is how Windows reports it) and move the streams to devnull: an
         # interpreter-exit flush would otherwise raise the same error again.
         if self._should_warn_no_tls():
+            import errno
             import sys
 
             from kitty.io_encoding import relinquish_output_streams
@@ -4074,7 +4075,9 @@ class BridgeServer:
                     f"WARNING: Binding to {self._host} without TLS. API keys and responses will be sent in plain text.",
                     file=sys.stderr,
                 )
-            except BrokenPipeError:
+            except OSError as exc:
+                if not isinstance(exc, BrokenPipeError) and exc.errno != errno.EINVAL:
+                    raise
                 relinquish_output_streams()
 
         # Registration order is outermost-first. Attribution sits *inside* auth
