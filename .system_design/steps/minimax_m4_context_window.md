@@ -24,7 +24,8 @@ oversized requests.
 The model is served through MiniMax's Anthropic-compatible endpoint
 (`https://api.minimax.io/anthropic`), so `custom_anthropic` and
 `minimax_token` profiles reach it; the regular `minimax` provider talks to
-`https://api.minimax.io/v1`. A plain `anthropic` profile cannot reach it:
+`https://api.minimax.io/v1` (Chat Completions), which is not shown to serve
+M4, so it is not among the tested shapes. A plain `anthropic` profile cannot reach it:
 that adapter does not read `provider_config["base_url"]` (§10.1) and always
 posts to api.anthropic.com, so an operator pointing Claude Code at MiniMax
 through kitty uses `custom_anthropic`. The resolver is provider-agnostic (the

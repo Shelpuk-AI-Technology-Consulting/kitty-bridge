@@ -181,24 +181,26 @@ _MINIMAX_ANTHROPIC_ENDPOINT = "https://api.minimax.io/anthropic"
 class TestMiniMaxM4Profiles:
     """MiniMax-M4 gets its 1M window however the profile reaches MiniMax.
 
-    The rows mirror the profile shapes that can reach the model: the
-    MiniMax-native provider types and a ``custom_anthropic`` profile pointed
-    at MiniMax's Anthropic-compatible endpoint. A plain ``anthropic`` profile
-    is not among them: that adapter ignores ``provider_config["base_url"]``
-    and always talks to api.anthropic.com (SYSTEM_DESIGN.md §10.1). The
-    lookup goes through a validated :class:`Profile`, so a profile shape the
-    schema rejects fails here rather than in the field.
+    The rows mirror the profile shapes that reach the model through MiniMax's
+    Anthropic-compatible endpoint: ``minimax_token`` and a
+    ``custom_anthropic`` profile pointed at it. The regular ``minimax``
+    provider talks to MiniMax's Chat Completions endpoint, which is not shown
+    to serve M4, so it is not a row; nor is a plain ``anthropic`` profile:
+    that adapter ignores ``provider_config["base_url"]`` and always talks to
+    api.anthropic.com (SYSTEM_DESIGN.md §10.1). The lookup goes through a
+    validated :class:`Profile`, so a profile shape the schema rejects fails
+    here rather than in the field.
     """
 
     @pytest.mark.parametrize(
         ("provider", "provider_config"),
         [
-            ("minimax", {}),
             ("minimax_token", {}),
             ("custom_anthropic", {"base_url": _MINIMAX_ANTHROPIC_ENDPOINT}),
         ],
     )
     def test_profile_resolves_one_million_tokens(self, provider, provider_config):
+        """Resolve the pin through a validated ``Profile`` rather than a bare lookup."""
         import uuid
 
         from kitty.profiles.schema import Profile
@@ -220,7 +222,6 @@ class TestMiniMaxM4Profiles:
 
         backends = [
             ("custom_anthropic", "MiniMax-M4", {"base_url": _MINIMAX_ANTHROPIC_ENDPOINT}),
-            ("minimax", "MiniMax-M4", {}),
             ("minimax_token", "MiniMax-M4", {}),
         ]
         assert get_balancing_min_context_tokens(backends) == 1_000_000
