@@ -36,6 +36,15 @@ Verified sources (2026-08, via Kindly Web Search):
   profile spelling exact-matches it, and a vendor-prefixed query reaches it
   through the key-as-suffix rule — the first-segment strip retry is never
   needed.
+- ``MiniMax-M4`` (verified 2026-12-09; value set by the project owner):
+  MiniMax API docs' model table ("1,000,000"), matching the owner's 1M;
+  Alibaba Cloud Model Studio lists 1,048,576. Pinned at MiniMax's own
+  1,000,000, the lower figure, as for ``MiniMax-M3.1-Flash`` (D2). Absent
+  from model_metadata.json, so without the pin it fell back to
+  DEFAULT_CONTEXT_TOKENS (200k). Profiles reach it as ``custom_anthropic``
+  pointed at ``https://api.minimax.io/anthropic``, or as ``minimax_token``;
+  a plain ``anthropic`` profile cannot, because that adapter does not read
+  ``provider_config["base_url"]`` (SYSTEM_DESIGN.md §10.1).
 """
 
 from __future__ import annotations
@@ -56,6 +65,7 @@ EXPECTED_CATALOG: dict[str, int] = {
     "MiniMax-M3": 1_048_576,
     "MiniMax-M3.1-Flash": 1_000_000,
     "minimax-m3.1-flash:free": 1_000_000,
+    "MiniMax-M4": 1_000_000,
     "glm-5.3": 1_048_576,
     "glm-5.3-flash": 1_048_576,
     "glm-5.2": 1_048_576,
@@ -152,6 +162,7 @@ class TestPackagedCatalogSuffixSpelling:
             ("minimax/MiniMax-M3.1-Flash", 1_000_000),
             ("minimax/minimax-m3.1-flash", 1_000_000),
             ("minimax/minimax-m3.1-flash:free", 1_000_000),
+            ("minimax/MiniMax-M4", 1_000_000),
             ("z-ai/glm-5.3", 1_048_576),
             ("z-ai/glm-5.3-flash", 1_048_576),
             ("z-ai/glm-5.2", 1_048_576),
@@ -164,16 +175,68 @@ class TestPackagedCatalogSuffixSpelling:
         assert get_model_context_tokens("openrouter", model, None) == expected
 
 
+_MINIMAX_ANTHROPIC_ENDPOINT = "https://api.minimax.io/anthropic"
+
+
+class TestMiniMaxM4Profiles:
+    """MiniMax-M4 gets its 1M window however the profile reaches MiniMax.
+
+    The rows mirror the profile shapes that reach the model through MiniMax's
+    Anthropic-compatible endpoint: ``minimax_token`` and a
+    ``custom_anthropic`` profile pointed at it. The regular ``minimax``
+    provider talks to MiniMax's Chat Completions endpoint, which is not shown
+    to serve M4, so it is not a row; nor is a plain ``anthropic`` profile:
+    that adapter ignores ``provider_config["base_url"]`` and always talks to
+    api.anthropic.com (SYSTEM_DESIGN.md §10.1). The lookup goes through a
+    validated :class:`Profile`, so a profile shape the schema rejects fails
+    here rather than in the field.
+    """
+
+    @pytest.mark.parametrize(
+        ("provider", "provider_config"),
+        [
+            ("minimax_token", {}),
+            ("custom_anthropic", {"base_url": _MINIMAX_ANTHROPIC_ENDPOINT}),
+        ],
+    )
+    def test_profile_resolves_one_million_tokens(self, provider, provider_config):
+        """Resolve the pin through a validated ``Profile`` rather than a bare lookup."""
+        import uuid
+
+        from kitty.profiles.schema import Profile
+        from kitty.providers.model_context import get_model_context_tokens
+
+        profile = Profile(
+            name="minimax-m4",
+            provider=provider,
+            model="MiniMax-M4",
+            auth_ref=str(uuid.uuid4()),
+            provider_config=provider_config,
+        )
+
+        assert get_model_context_tokens(profile.provider, profile.model, profile.provider_config) == 1_000_000
+
+    def test_balancing_pool_of_minimax_m4_members_keeps_one_million(self):
+        """A pool made only of M4 members is not dragged down to the default."""
+        from kitty.providers.model_context import get_balancing_min_context_tokens
+
+        backends = [
+            ("custom_anthropic", "MiniMax-M4", {"base_url": _MINIMAX_ANTHROPIC_ENDPOINT}),
+            ("minimax_token", "MiniMax-M4", {}),
+        ]
+        assert get_balancing_min_context_tokens(backends) == 1_000_000
+
+
 class TestPackagedCatalogPriority:
     """The packaged catalog outranks provider_config and the default.
 
-    The two MiniMax M3.1 Flash entries have no metadata counterpart, so for
-    those rows the shipped catalog alone already distinguishes
-    catalog-over-metadata: without the pins their spellings resolve the 200k
-    default, since the metadata table cannot answer them at all. The other
-    pinned rows still coincide with their metadata value, so precedence for
-    a coincident row stays pinned with synthetic data in
-    ``test_model_context.py``
+    ``qwen3.8-max``, the two MiniMax M3.1 Flash entries and ``MiniMax-M4``
+    have no metadata counterpart, so for those rows the shipped catalog alone
+    already distinguishes catalog-over-metadata: without the pins their
+    spellings resolve the 200k default, since the metadata table cannot answer
+    them at all. The other pinned rows still coincide with their metadata
+    value, so precedence for a coincident row stays pinned with synthetic data
+    in ``test_model_context.py``
     (``TestLocalOverrides.test_override_beats_metadata_exact_and_suffix``).
     """
 
