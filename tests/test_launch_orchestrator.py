@@ -790,6 +790,14 @@ class TestMiniMaxM4WindowReachesClaudeCode:
 
     @pytest.fixture(autouse=True)
     def _packaged_catalog_only(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+        """Point the synced-catalog cache at a tmp path and clear the loader cache.
+
+        The packaged file must decide the window on its own, so a real synced
+        cache on the test machine cannot stand in for it. ``_load_overrides`` is
+        ``lru_cache``d, so it is cleared before and after the test. The metadata
+        loader is left alone: these rows never reach it, because the pin answers
+        first.
+        """
         import kitty.providers.model_context as mc
 
         monkeypatch.setattr(mc, "REMOTE_OVERRIDES_CACHE_PATH", tmp_path / "no-remote-cache.json")

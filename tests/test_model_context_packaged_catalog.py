@@ -229,13 +229,13 @@ class TestMiniMaxM4Profiles:
 class TestPackagedCatalogPriority:
     """The packaged catalog outranks provider_config and the default.
 
-    The two MiniMax M3.1 Flash entries and ``MiniMax-M4`` have no metadata
-    counterpart, so for those rows the shipped catalog alone already distinguishes
-    catalog-over-metadata: without the pins their spellings resolve the 200k
-    default, since the metadata table cannot answer them at all. The other
-    pinned rows still coincide with their metadata value, so precedence for
-    a coincident row stays pinned with synthetic data in
-    ``test_model_context.py``
+    ``qwen3.8-max``, the two MiniMax M3.1 Flash entries and ``MiniMax-M4``
+    have no metadata counterpart, so for those rows the shipped catalog alone
+    already distinguishes catalog-over-metadata: without the pins their
+    spellings resolve the 200k default, since the metadata table cannot answer
+    them at all. The other pinned rows still coincide with their metadata
+    value, so precedence for a coincident row stays pinned with synthetic data
+    in ``test_model_context.py``
     (``TestLocalOverrides.test_override_beats_metadata_exact_and_suffix``).
     """
 
