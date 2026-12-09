@@ -14,15 +14,22 @@ plus the pinning-test coverage. Design of record: `SYSTEM_DESIGN.md` §17.
 `MiniMax-M4` is absent from both catalogs, so every launch path resolved
 `DEFAULT_CONTEXT_TOKENS` (200,000): Claude Code was told its window was 200k
 (`CLAUDE_CODE_MAX_CONTEXT_TOKENS`) and the bridge compacted about five times
-too early. The window is 1,000,000 tokens, at the project owner's direction
-(2026-12-09).
+too early. The window is 1,000,000 tokens: the project owner's figure
+(2026-12-09), matching the model table in MiniMax's API docs (verified
+2026-12-09). Alibaba Cloud Model Studio lists 1,048,576; as with
+`MiniMax-M3.1-Flash`, the pin follows MiniMax's own, lower number (§17.3 D2),
+because an over-pin stops the bridge compacting and lets the upstream reject
+oversized requests.
 
 The model is served through MiniMax's Anthropic-compatible endpoint
-(`https://api.minimax.io/anthropic`), so profiles reach it as
-`custom_anthropic`, `minimax`, `minimax_token`, or a plain `anthropic`
-profile whose `provider_config["base_url"]` points at that endpoint. The
-resolver is provider-agnostic (the provider argument is log-only), so one
-cloud-native key covers all four.
+(`https://api.minimax.io/anthropic`), so `custom_anthropic` and
+`minimax_token` profiles reach it; the regular `minimax` provider talks to
+`https://api.minimax.io/v1`. A plain `anthropic` profile cannot reach it:
+that adapter does not read `provider_config["base_url"]` (§10.1) and always
+posts to api.anthropic.com, so an operator pointing Claude Code at MiniMax
+through kitty uses `custom_anthropic`. The resolver is provider-agnostic (the
+provider argument is log-only), so one cloud-native key covers every profile
+that names the model.
 
 ## Implementation notes
 
@@ -34,13 +41,13 @@ resolver fell through to the 200k default; the launcher handed Claude Code
   `EXPECTED_CATALOG` (all provider variants, file equality, precedence over
   `provider_config`), the `minimax/MiniMax-M4` suffix spelling, and
   `TestMiniMaxM4Profiles`, which resolves through validated `Profile`
-  objects for each of the four profile shapes and for an all-M4 balancing
-  pool.
+  objects for each profile shape that can reach the model and for an
+  all-M4 balancing pool.
 - `tests/test_launch_orchestrator.py`: `TestMiniMaxM4WindowReachesClaudeCode`
   runs `launch_async` with the real `ClaudeAdapter` and the real packaged
   catalog, and asserts the spawned child sees
-  `CLAUDE_CODE_MAX_CONTEXT_TOKENS=1000000` for `anthropic`,
-  `custom_anthropic` and `minimax_token` profiles.
+  `CLAUDE_CODE_MAX_CONTEXT_TOKENS=1000000` for `custom_anthropic` and
+  `minimax_token` profiles.
 
 Rollout: installed clients that hold a synced catalog cache pick the row up
 from the repository's default branch within the 24 h sync window; others get

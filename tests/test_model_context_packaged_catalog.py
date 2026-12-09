@@ -36,12 +36,15 @@ Verified sources (2026-08, via Kindly Web Search):
   profile spelling exact-matches it, and a vendor-prefixed query reaches it
   through the key-as-suffix rule — the first-segment strip retry is never
   needed.
-- ``MiniMax-M4`` (pinned 2026-12-09 at the project owner's direction):
-  1,000,000 tokens. Absent from model_metadata.json, so without the pin it
-  fell back to DEFAULT_CONTEXT_TOKENS (200k). Served through MiniMax's
-  Anthropic-compatible endpoint (``https://api.minimax.io/anthropic``), so
-  profiles reach it as ``custom_anthropic``, ``minimax``, ``minimax_token`` or
-  a plain ``anthropic`` profile pointed at that endpoint.
+- ``MiniMax-M4`` (verified 2026-12-09; value set by the project owner):
+  MiniMax API docs' model table ("1,000,000"), matching the owner's 1M;
+  Alibaba Cloud Model Studio lists 1,048,576. Pinned at MiniMax's own
+  1,000,000, the lower figure, as for ``MiniMax-M3.1-Flash`` (D2). Absent
+  from model_metadata.json, so without the pin it fell back to
+  DEFAULT_CONTEXT_TOKENS (200k). Profiles reach it as ``custom_anthropic``
+  pointed at ``https://api.minimax.io/anthropic``, or as ``minimax_token``;
+  a plain ``anthropic`` profile cannot, because that adapter does not read
+  ``provider_config["base_url"]`` (SYSTEM_DESIGN.md §10.1).
 """
 
 from __future__ import annotations
@@ -178,11 +181,13 @@ _MINIMAX_ANTHROPIC_ENDPOINT = "https://api.minimax.io/anthropic"
 class TestMiniMaxM4Profiles:
     """MiniMax-M4 gets its 1M window however the profile reaches MiniMax.
 
-    The rows mirror real profile shapes: the MiniMax-native provider types, a
-    ``custom_anthropic`` profile pointed at MiniMax's Anthropic-compatible
-    endpoint, and a plain ``anthropic`` profile whose endpoint was swapped for
-    MiniMax's. The lookup goes through a validated :class:`Profile`, so a
-    profile shape the schema rejects fails here rather than in the field.
+    The rows mirror the profile shapes that can reach the model: the
+    MiniMax-native provider types and a ``custom_anthropic`` profile pointed
+    at MiniMax's Anthropic-compatible endpoint. A plain ``anthropic`` profile
+    is not among them: that adapter ignores ``provider_config["base_url"]``
+    and always talks to api.anthropic.com (SYSTEM_DESIGN.md §10.1). The
+    lookup goes through a validated :class:`Profile`, so a profile shape the
+    schema rejects fails here rather than in the field.
     """
 
     @pytest.mark.parametrize(
@@ -191,7 +196,6 @@ class TestMiniMaxM4Profiles:
             ("minimax", {}),
             ("minimax_token", {}),
             ("custom_anthropic", {"base_url": _MINIMAX_ANTHROPIC_ENDPOINT}),
-            ("anthropic", {"base_url": _MINIMAX_ANTHROPIC_ENDPOINT}),
         ],
     )
     def test_profile_resolves_one_million_tokens(self, provider, provider_config):
@@ -216,7 +220,7 @@ class TestMiniMaxM4Profiles:
 
         backends = [
             ("custom_anthropic", "MiniMax-M4", {"base_url": _MINIMAX_ANTHROPIC_ENDPOINT}),
-            ("anthropic", "MiniMax-M4", {"base_url": _MINIMAX_ANTHROPIC_ENDPOINT}),
+            ("minimax", "MiniMax-M4", {}),
             ("minimax_token", "MiniMax-M4", {}),
         ]
         assert get_balancing_min_context_tokens(backends) == 1_000_000
@@ -225,8 +229,8 @@ class TestMiniMaxM4Profiles:
 class TestPackagedCatalogPriority:
     """The packaged catalog outranks provider_config and the default.
 
-    The two MiniMax M3.1 Flash entries have no metadata counterpart, so for
-    those rows the shipped catalog alone already distinguishes
+    The two MiniMax M3.1 Flash entries and ``MiniMax-M4`` have no metadata
+    counterpart, so for those rows the shipped catalog alone already distinguishes
     catalog-over-metadata: without the pins their spellings resolve the 200k
     default, since the metadata table cannot answer them at all. The other
     pinned rows still coincide with their metadata value, so precedence for

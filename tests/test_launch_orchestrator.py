@@ -782,7 +782,10 @@ class TestMiniMaxM4WindowReachesClaudeCode:
     faked: the real packaged overrides catalog decides the window, and the real
     ``ClaudeAdapter`` turns it into ``CLAUDE_CODE_MAX_CONTEXT_TOKENS``. Only the
     remote-synced catalog cache is pointed away, so a cache on the test machine
-    cannot stand in for the packaged file.
+    cannot stand in for the packaged file. A plain ``anthropic`` profile is
+    not a row: that adapter ignores ``provider_config["base_url"]`` and always
+    talks to api.anthropic.com (SYSTEM_DESIGN.md §10.1), so it cannot reach
+    MiniMax.
     """
 
     @pytest.fixture(autouse=True)
@@ -798,12 +801,12 @@ class TestMiniMaxM4WindowReachesClaudeCode:
     @pytest.mark.parametrize(
         ("provider", "provider_config"),
         [
-            ("anthropic", {"base_url": "https://api.minimax.io/anthropic"}),
             ("custom_anthropic", {"base_url": "https://api.minimax.io/anthropic"}),
             ("minimax_token", {}),
         ],
     )
     async def test_single_profile_child_sees_one_million(self, provider, provider_config):
+        """The spawned Claude Code child is told the model's real 1M window."""
         from kitty.cli.launcher import launch_async
 
         profile = Profile(
