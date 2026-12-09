@@ -775,6 +775,62 @@ class TestLaunchPassesContextTokens:
         ]
 
 
+class TestMiniMaxM4WindowReachesClaudeCode:
+    """MiniMax-M4's 1M window reaches the Claude Code child, not the 200k default.
+
+    Unlike :class:`TestLaunchPassesContextTokens`, nothing in the resolution is
+    faked: the real packaged overrides catalog decides the window, and the real
+    ``ClaudeAdapter`` turns it into ``CLAUDE_CODE_MAX_CONTEXT_TOKENS``. Only the
+    remote-synced catalog cache is pointed away, so a cache on the test machine
+    cannot stand in for the packaged file.
+    """
+
+    @pytest.fixture(autouse=True)
+    def _packaged_catalog_only(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+        import kitty.providers.model_context as mc
+
+        monkeypatch.setattr(mc, "REMOTE_OVERRIDES_CACHE_PATH", tmp_path / "no-remote-cache.json")
+        mc._load_overrides.cache_clear()
+        yield
+        mc._load_overrides.cache_clear()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("provider", "provider_config"),
+        [
+            ("anthropic", {"base_url": "https://api.minimax.io/anthropic"}),
+            ("custom_anthropic", {"base_url": "https://api.minimax.io/anthropic"}),
+            ("minimax_token", {}),
+        ],
+    )
+    async def test_single_profile_child_sees_one_million(self, provider, provider_config):
+        from kitty.cli.launcher import launch_async
+
+        profile = Profile(
+            name="minimax-m4",
+            provider=provider,
+            model="MiniMax-M4",
+            auth_ref=str(uuid.uuid4()),
+            provider_config=provider_config,
+        )
+
+        with (
+            patch("kitty.cli.launcher.discover_binary", return_value=Path(sys.executable)),
+            _capture_child_env() as (spawned, _settings_seen),
+        ):
+            exit_code = await launch_async(
+                adapter=ClaudeAdapter(),
+                provider=StubProvider(),
+                profile=profile,
+                cred_store=_make_cred_store(),
+                extra_args=[],
+                validate=False,
+            )
+
+        assert exit_code == 0
+        assert spawned[0]["CLAUDE_CODE_MAX_CONTEXT_TOKENS"] == "1000000"
+
+
 # ── Test: per-session settings reach the child command (issue #22) ───────────
 
 

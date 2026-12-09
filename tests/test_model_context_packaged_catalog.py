@@ -36,6 +36,12 @@ Verified sources (2026-08, via Kindly Web Search):
   profile spelling exact-matches it, and a vendor-prefixed query reaches it
   through the key-as-suffix rule — the first-segment strip retry is never
   needed.
+- ``MiniMax-M4`` (pinned 2026-12-09 at the project owner's direction):
+  1,000,000 tokens. Absent from model_metadata.json, so without the pin it
+  fell back to DEFAULT_CONTEXT_TOKENS (200k). Served through MiniMax's
+  Anthropic-compatible endpoint (``https://api.minimax.io/anthropic``), so
+  profiles reach it as ``custom_anthropic``, ``minimax``, ``minimax_token`` or
+  a plain ``anthropic`` profile pointed at that endpoint.
 """
 
 from __future__ import annotations
@@ -56,6 +62,7 @@ EXPECTED_CATALOG: dict[str, int] = {
     "MiniMax-M3": 1_048_576,
     "MiniMax-M3.1-Flash": 1_000_000,
     "minimax-m3.1-flash:free": 1_000_000,
+    "MiniMax-M4": 1_000_000,
     "glm-5.3": 1_048_576,
     "glm-5.3-flash": 1_048_576,
     "glm-5.2": 1_048_576,
@@ -152,6 +159,7 @@ class TestPackagedCatalogSuffixSpelling:
             ("minimax/MiniMax-M3.1-Flash", 1_000_000),
             ("minimax/minimax-m3.1-flash", 1_000_000),
             ("minimax/minimax-m3.1-flash:free", 1_000_000),
+            ("minimax/MiniMax-M4", 1_000_000),
             ("z-ai/glm-5.3", 1_048_576),
             ("z-ai/glm-5.3-flash", 1_048_576),
             ("z-ai/glm-5.2", 1_048_576),
@@ -162,6 +170,56 @@ class TestPackagedCatalogSuffixSpelling:
         from kitty.providers.model_context import get_model_context_tokens
 
         assert get_model_context_tokens("openrouter", model, None) == expected
+
+
+_MINIMAX_ANTHROPIC_ENDPOINT = "https://api.minimax.io/anthropic"
+
+
+class TestMiniMaxM4Profiles:
+    """MiniMax-M4 gets its 1M window however the profile reaches MiniMax.
+
+    The rows mirror real profile shapes: the MiniMax-native provider types, a
+    ``custom_anthropic`` profile pointed at MiniMax's Anthropic-compatible
+    endpoint, and a plain ``anthropic`` profile whose endpoint was swapped for
+    MiniMax's. The lookup goes through a validated :class:`Profile`, so a
+    profile shape the schema rejects fails here rather than in the field.
+    """
+
+    @pytest.mark.parametrize(
+        ("provider", "provider_config"),
+        [
+            ("minimax", {}),
+            ("minimax_token", {}),
+            ("custom_anthropic", {"base_url": _MINIMAX_ANTHROPIC_ENDPOINT}),
+            ("anthropic", {"base_url": _MINIMAX_ANTHROPIC_ENDPOINT}),
+        ],
+    )
+    def test_profile_resolves_one_million_tokens(self, provider, provider_config):
+        import uuid
+
+        from kitty.profiles.schema import Profile
+        from kitty.providers.model_context import get_model_context_tokens
+
+        profile = Profile(
+            name="minimax-m4",
+            provider=provider,
+            model="MiniMax-M4",
+            auth_ref=str(uuid.uuid4()),
+            provider_config=provider_config,
+        )
+
+        assert get_model_context_tokens(profile.provider, profile.model, profile.provider_config) == 1_000_000
+
+    def test_balancing_pool_of_minimax_m4_members_keeps_one_million(self):
+        """A pool made only of M4 members is not dragged down to the default."""
+        from kitty.providers.model_context import get_balancing_min_context_tokens
+
+        backends = [
+            ("custom_anthropic", "MiniMax-M4", {"base_url": _MINIMAX_ANTHROPIC_ENDPOINT}),
+            ("anthropic", "MiniMax-M4", {"base_url": _MINIMAX_ANTHROPIC_ENDPOINT}),
+            ("minimax_token", "MiniMax-M4", {}),
+        ]
+        assert get_balancing_min_context_tokens(backends) == 1_000_000
 
 
 class TestPackagedCatalogPriority:
