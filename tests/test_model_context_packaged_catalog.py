@@ -38,6 +38,8 @@ Verified sources (2026-08, via Kindly Web Search):
   needed.
 - ``MiniMax-M4`` (verified 2026-12-09; value set by the project owner):
   MiniMax API docs' model table ("1,000,000"), matching the owner's 1M;
+  OpenRouter ``minimax/minimax-m4`` ("1,000,000 token context window", so
+  the OpenRouter dialect the suffix rule maps onto this key agrees);
   Alibaba Cloud Model Studio lists 1,048,576. Pinned at MiniMax's own
   1,000,000, the lower figure, as for ``MiniMax-M3.1-Flash`` (D2). Absent
   from model_metadata.json, so without the pin it fell back to

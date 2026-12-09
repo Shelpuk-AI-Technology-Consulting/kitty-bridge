@@ -15,8 +15,10 @@ plus the pinning-test coverage. Design of record: `SYSTEM_DESIGN.md` §17.
 `DEFAULT_CONTEXT_TOKENS` (200,000): Claude Code was told its window was 200k
 (`CLAUDE_CODE_MAX_CONTEXT_TOKENS`) and the bridge compacted about five times
 too early. The window is 1,000,000 tokens: the project owner's figure
-(2026-12-09), matching the model table in MiniMax's API docs (verified
-2026-12-09). Alibaba Cloud Model Studio lists 1,048,576; as with
+(2026-12-09), matching the model table in MiniMax's API docs and OpenRouter's
+`minimax/minimax-m4` listing (both verified 2026-12-09), so the OpenRouter
+dialect that the suffix rule maps onto this key agrees. Alibaba Cloud Model
+Studio lists 1,048,576; as with
 `MiniMax-M3.1-Flash`, the pin follows MiniMax's own, lower number (§17.3 D2),
 because an over-pin stops the bridge compacting and lets the upstream reject
 oversized requests.
