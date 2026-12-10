@@ -244,11 +244,10 @@ def harness_oauth_token_url(harness: SealedNetwork) -> Iterator[str]:
     non-loopback name the proxy's resolve map translates.
 
     **A silently-missed swap cannot reach the real host.** The harness
-    proxy's resolve map carries the deny entries for ``auth.openai.com``
-    (``_REAL_UPSTREAM_DENY_RESOLVE`` in :mod:`harness.containment`): a swap
-    that stopped firing leaves the real constant in place, the proxy resolves
-    the real hostname to an RFC-5735 blackhole and answers 502 — the phase
-    fails loudly with no real egress incurred.
+    proxy refuses ``auth.openai.com`` outright (``_REAL_UPSTREAM_DENY`` in
+    :mod:`harness.containment`): a swap that stopped firing leaves the real
+    constant in place, the proxy answers 502 without dialling anything — the
+    phase fails loudly with no real egress incurred.
 
     Reading the constant before writing it is what makes the seam falsifiable:
     if the leg is ever rewritten to read its endpoint from somewhere else, this
@@ -963,7 +962,7 @@ class TestOAuthLoginLegContainment:
         )
         # The swap-live check: the tunnel targeted the harness hostname — a
         # missed `harness_oauth_token_url` swap would point the leg at
-        # auth.openai.com, which the proxy's deny map blackholes (and this
+        # auth.openai.com, which the proxy refuses without dialling (and this
         # assertion would name the wrong target).
         assert all(a.target.startswith(f"{HARNESS_UPSTREAM_HOST}:") for a in sealed_network.proxy.attempts), (
             f"proxy saw CONNECT targets {[a.target for a in sealed_network.proxy.attempts]}, "

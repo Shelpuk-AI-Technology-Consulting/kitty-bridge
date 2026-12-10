@@ -259,6 +259,80 @@ class TestProxiedLegResolution:
         finally:
             writer.close()
 
+    async def test_a_denied_target_is_answered_502_even_when_its_address_listens(
+        self, certs: CertFiles, tcp_sink: _TcpSink
+    ) -> None:
+        """A denied target opens no tunnel, whatever is listening where it would go.
+
+        The containment harness denies the real upstream names on the proxy's
+        outbound leg. It used to do that by resolving them to ``127.0.0.2``,
+        trusting that loopback port to be closed. It is not closed when the
+        runner has a service on that port on all interfaces, and a release run
+        on Python 3.11 tunnelled to ``chatgpt.com:443`` that way. A deny must
+        not depend on what the machine happens to run, so here the denied
+        target is mapped to a live listener and must still be refused.
+        """
+        target = "chatgpt.com:443"
+        proxy = ConnectProxy(resolve={target: ("127.0.0.1", tcp_sink.port)}, deny=frozenset({target}))
+        await proxy.start(server_ssl_context(certs.proxy_cert, certs.proxy_key))
+        try:
+            _reader, writer, status = await _open_tunnel(proxy, certs, target)
+            try:
+                assert "502" in status
+
+                assert len(proxy.attempts) == 1
+                assert proxy.attempts[0].target == target
+                assert proxy.attempts[0].authenticated is True
+                # Load-bearing, as in the rejected-authentication test above:
+                # a source port would mean the proxy dialled the listener.
+                assert proxy.attempts[0].source_port is None
+            finally:
+                writer.close()
+        finally:
+            await proxy.stop()
+
+    @pytest.mark.parametrize(
+        "spelling", ["CHATGPT.COM:443", "chatgpt.com.:443", "ChatGPT.com.:443", "chatgpt.com:0443", "chatgpt.com:+443"]
+    )
+    async def test_a_respelled_denied_host_is_still_refused(
+        self, certs: CertFiles, tcp_sink: _TcpSink, spelling: str
+    ) -> None:
+        """The deny matches the host the system resolver would dial, not its spelling.
+
+        DNS is case-insensitive and treats a trailing dot as the same name, and
+        the dial reads the port through ``int``, so a verbatim match would let
+        ``CHATGPT.COM:443`` or ``chatgpt.com:0443`` miss the set and fall
+        through to the real upstream. The re-spelled target is mapped to a
+        live listener here, so a miss tunnels to the sink rather than out.
+        """
+        proxy = ConnectProxy(
+            resolve={spelling: ("127.0.0.1", tcp_sink.port)},
+            deny=frozenset({"chatgpt.com:443"}),
+        )
+        await proxy.start(server_ssl_context(certs.proxy_cert, certs.proxy_key))
+        try:
+            _reader, writer, status = await _open_tunnel(proxy, certs, spelling)
+            try:
+                assert "502" in status
+                assert len(proxy.attempts) == 1
+                assert proxy.attempts[0].source_port is None
+            finally:
+                writer.close()
+        finally:
+            await proxy.stop()
+
+    def test_the_deny_set_cannot_be_reassigned_after_construction(self) -> None:
+        """A reassigned deny would leave the matcher on the old set: refuse it.
+
+        The proxy derives the dialled form of the deny once, at construction.
+        Assigning ``proxy.deny`` afterwards must fail loudly rather than leave
+        a guard that silently matches the old targets.
+        """
+        proxy = ConnectProxy(deny=frozenset({"chatgpt.com:443"}))
+        assert proxy.deny == frozenset({"chatgpt.com:443"})
+        with pytest.raises(AttributeError):
+            proxy.deny = frozenset({"auth.openai.com:443"})  # type: ignore[misc]
+
     async def test_the_target_certificate_answers_to_the_harness_name(
         self, certs: CertFiles, tls_target: TlsTarget
     ) -> None:

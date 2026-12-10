@@ -126,10 +126,10 @@ _SKIP_REASON = (
     "Python <3.11: proxied §5.2.2 phases skip (KBR-63 scope decision; see module docstring)"
 )
 
-#: Canonical deny coverage — the host/port set every deny map (client-side
+#: Canonical deny coverage — the host/port set every deny list (client-side
 #: and proxy-side) must cover. Hardcoded so the wiring assertion is
 #: independent of the constants under test (``_REAL_UPSTREAM_HOSTS`` on the
-#: client, ``_REAL_UPSTREAM_DENY_RESOLVE`` in :mod:`harness.containment`).
+#: client, ``_REAL_UPSTREAM_DENY`` in :mod:`harness.containment`).
 #: Module-level so method bodies see them by bare name; class attributes
 #: would force ``self.`` to disambiguate. Used by
 #: :class:`TestDirectRouteBlocksRealEgress`'s phase-1 wiring assertion.
@@ -312,11 +312,12 @@ class CurlCffiContainment(ContainmentTransport):
         * the **harness hostname** at the recorder's port → ``127.0.0.1`` —
           the seam that makes phase 1 land on the loopback recorder.
         * **real-upstream deny** entries: ``chatgpt.com`` and
-          ``auth.openai.com`` → ``127.0.0.2`` (RFC 5735 blackhole) for
+          ``auth.openai.com`` → ``127.0.0.2`` (a loopback address) for
           ports 80 and 443. If the ``_CODEX_BACKEND_URL`` seam ever
-          silently misses, curl cannot resolve the real host to a
-          reachable address — the request fails with ``ECONNREFUSED``
-          against loopback, not a real TLS handshake to OpenAI. The
+          silently misses, curl cannot resolve the real host to anything
+          off this machine — the request fails against loopback (refused,
+          or a TLS-verification failure if the runner has a service on that
+          port), never a real TLS handshake to OpenAI. The
           phase-2b swap-live check then catches the swap regression with
           no real egress already incurred.
 
@@ -379,10 +380,11 @@ class CurlCffiContainment(ContainmentTransport):
             curl_requests.AsyncSession = original
 
     #: Hosts a silently-missed ``_CODEX_BACKEND_URL`` swap could reach on
-    #: ``openai_subscription``. ``127.0.0.2`` is an RFC-5735-documented
-    #: blackhole address; curling ``{host}:443:127.0.0.2`` resolves the
-    #: hostname to a closed loopback port and the request fails with
-    #: ``ECONNREFUSED``, not a real TLS handshake.
+    #: ``openai_subscription``. ``127.0.0.2`` is a loopback address, not a
+    #: blackhole: curling ``{host}:443:127.0.0.2`` pins the hostname to this
+    #: machine, so the request fails against loopback (refused, or a
+    #: TLS-verification failure where a runner service listens on the port)
+    #: and never reaches the real upstream.
     _REAL_UPSTREAM_HOSTS: tuple[str, ...] = ("chatgpt.com", "auth.openai.com")
 
     async def drive_phase_1(
@@ -599,20 +601,20 @@ class TestDirectRouteBlocksRealEgress:
     Belt-and-braces: ``direct_route`` injects deny entries for
     ``chatgpt.com`` and ``auth.openai.com`` pointing at ``127.0.0.2``
     (the **client-side** deny for phase 1 — curl resolves the real
-    hostname to a closed loopback port). On phase 2b the *client*
+    hostname to loopback, so nothing it dials leaves the machine). On phase 2b the *client*
     never talks to the real host; the **harness proxy** is the egress
     path, and ``ConnectProxy`` falls back to system DNS for any target
     not in its ``resolve`` map — so the deny also lives in
-    ``SealedNetwork``'s map (``_REAL_UPSTREAM_DENY_RESOLVE`` in
+    ``SealedNetwork``'s proxy, as a refusal (``_REAL_UPSTREAM_DENY`` in
     :mod:`harness.containment`). Together: no plausible regression
     anywhere in the swap life-cycle can produce a real handshake.
 
     The canonical deny coverage is hardcoded in this module as
     module-level constants ``_CANONICAL_DENY_HOSTS`` / ``_CANONICAL_DENY_PORTS`` —
-    *not* derived from ``_REAL_UPSTREAM_HOSTS`` or ``_REAL_UPSTREAM_DENY_RESOLVE`` —
+    *not* derived from ``_REAL_UPSTREAM_HOSTS`` or ``_REAL_UPSTREAM_DENY`` —
     so the wiring assertion is not tautological: it cross-checks the
     two deny sources against an independent source of truth. Coordinated
-    emptying of both deny maps is the regression the test exists to
+    emptying of both deny lists is the regression the test exists to
     catch; shortening only one is the catch on either half of the
     cross-check.
     """
@@ -627,11 +629,11 @@ class TestDirectRouteBlocksRealEgress:
 
         The wiring assertion at the end is what makes this test
         non-vacuous: the three egress assertions below hold identically
-        whether the deny entries are present (curl dials the blackhole)
+        whether the deny entries are present (curl dials loopback)
         or absent (the drive fails for an unrelated reason — bad seeded
         token, DNS refusal). Asserting on the constructed resolver-entry
         snapshot — one harness entry, ``2 × len(_REAL_UPSTREAM_HOSTS)``
-        blackhole entries, nothing else — fails the moment the deny map
+        loopback deny entries, nothing else — fails the moment the deny map
         is emptied or removed, which is the regression the test name
         promises to catch.
         """
@@ -671,8 +673,8 @@ class TestDirectRouteBlocksRealEgress:
         # under test — the round-10 review caught this as tautological
         # because the test's only job is to police that constant), and
         # BOTH the client-side (``direct_route`` snapshot) and the
-        # proxy-side (``harness.containment._REAL_UPSTREAM_DENY_RESOLVE``)
-        # deny maps must equal it. Coordinated emptying fails BOTH
+        # proxy-side (``harness.containment._REAL_UPSTREAM_DENY``)
+        # deny lists must equal it. Coordinated emptying fails BOTH
         # cross-checks; emptying one side fails the half that empties.
         from harness import containment as _hc
 
@@ -691,8 +693,8 @@ class TestDirectRouteBlocksRealEgress:
             "Emptying or shortening _REAL_UPSTREAM_HOSTS reopens the "
             "phase-1 real-egress window."
         )
-        assert set(_hc._REAL_UPSTREAM_DENY_RESOLVE) == expected_pairs, (
-            "proxy-side deny map drift: the deny map in harness.containment "
+        assert set(_hc._REAL_UPSTREAM_DENY) == expected_pairs, (
+            "proxy-side deny set drift: the deny set in harness.containment "
             "must cover the same canonical deny pairs the client does; "
             "otherwise the phase-2b test stops being a real-egress cross-check."
         )
@@ -708,14 +710,13 @@ class TestDirectRouteBlocksRealEgress:
 
         On a CONNECT through the harness proxy whose target is **not** the
         harness hostname (i.e., the seam missed and the adapter requested
-        ``chatgpt.com:443``), ``ConnectProxy`` looks up the target in its
-        resolve map. A miss falls back to ``asyncio.open_connection(host,
-        port)`` which resolves via system DNS — the deny entries in
-        :mod:`harness.containment` map ``chatgpt.com:443 → 127.0.0.2``
-        so the proxy resolves the real hostname to a closed loopback port
-        and answers 502. No real handshake occurs from the CI runner; the
-        attempt is on the record with ``source_port is None`` (a refused
-        authenticate-or-resolve).
+        ``chatgpt.com:443``), a resolve-map miss would fall back to
+        ``asyncio.open_connection(host, port)`` via system DNS. The
+        proxy's deny list in :mod:`harness.containment` refuses
+        ``chatgpt.com:443`` first: it answers 502 without dialling
+        anything, so no handshake occurs from the CI runner whatever it
+        has listening, and the attempt is on the record with
+        ``source_port is None``.
         """
         import contextlib as _cl
 
@@ -745,8 +746,8 @@ class TestDirectRouteBlocksRealEgress:
         )
         assert result.connections == [], (
             f"recorder accepted {len(result.connections)} connection(s): the proxy "
-            "established a tunnel to the real upstream — deny entries in the proxy's "
-            "resolve map did not fire"
+            "established a tunnel to the real upstream — the proxy's deny set did not "
+            "fire"
         )
         assert result.captures == [], (
             f"recorder saw {len(result.captures)} capture(s): a real request reached the upstream"
@@ -757,10 +758,10 @@ class TestDirectRouteBlocksRealEgress:
         for attempt in result.attempts:
             assert attempt.source_port is None, (
                 f"attempt {attempt!r} carries a tunnel source port: a tunnel was "
-                "established through the proxy to {attempt.target!r}"
+                f"established through the proxy to {attempt.target!r}"
             )
         # The deny target's exact hostname is documented in
-        # ``harness.containment._REAL_UPSTREAM_DENY_RESOLVE``. The test does
+        # ``harness.containment._REAL_UPSTREAM_DENY``. The test does
         # not assert against the hostname literal directly — CodeQL's
         # ``py/incomplete-url-substring-sanitization`` flags any containment
         # or equality check with a URL-derived value when a hostname
@@ -768,7 +769,7 @@ class TestDirectRouteBlocksRealEgress:
         # mechanism is what the test asserts; the URL identity is the
         # test fixture's contract, not part of the verification surface.
         # Any future change to the seam-miss URL must keep it inside the
-        # deny map; an out-of-map URL would surface as a non-None
+        # proxy's deny set; a URL outside it would surface as a non-None
         # ``source_port`` here, which is the assertion that catches it.
 
 

@@ -40,6 +40,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import contextlib
 import dataclasses
 import ssl
 import subprocess
@@ -309,7 +310,8 @@ class ConnectAttempt:
         authenticated: Whether the presented Basic credentials matched.
         source_port: Local port of the proxy's outbound socket for this tunnel,
             or ``None`` when no tunnel was opened -- a rejected authentication,
-            or an upstream that refused the connection.
+            a denied target (refused before anything is dialled), or an
+            upstream that refused the connection.
 
     ``source_port`` is §5.2.1's join key. Peer *address* cannot do that job:
     with proxy and upstream on loopback in one process, a tunnelled connection
@@ -467,6 +469,32 @@ async def _pipe(source: asyncio.StreamReader, sink: asyncio.StreamWriter) -> Non
         pass
 
 
+def _dialled_name(target: str) -> str:
+    """Return ``host:port`` spelled the way the system resolver treats it.
+
+    DNS names are case-insensitive and a trailing dot names the same host, so
+    ``CHATGPT.COM:443`` and ``chatgpt.com.:443`` both dial ``chatgpt.com:443``.
+    A deny compared verbatim would miss them and fall through to that dial.
+    The port is read the way the dial reads it, through ``int``, so
+    ``chatgpt.com:0443`` dials 443 too; a port that does not parse is kept
+    verbatim, and the dial rejects it anyway.
+
+    Args:
+        target: The CONNECT authority, spelled as the client sent it.
+
+    Returns:
+        The same ``host:port`` with the host case-folded, its trailing dots
+        dropped and the port in canonical decimal -- the target the system
+        resolver would dial.
+    """
+    host, sep, port = target.rpartition(":")
+    # ``suppress`` rather than ``isdigit``: ``int`` also takes ``+443`` and
+    # `` 443``, and the key must agree with the dial on every spelling.
+    with contextlib.suppress(ValueError):
+        port = str(int(port))
+    return f"{host.rstrip('.').lower()}{sep}{port}"
+
+
 class ConnectProxy:
     """Minimal TLS CONNECT proxy enforcing Basic auth and recording attempts.
 
@@ -482,7 +510,11 @@ class ConnectProxy:
     direct route when the gateway fails.
     """
 
-    def __init__(self, resolve: Mapping[str, tuple[str, int]] | None = None) -> None:
+    def __init__(
+        self,
+        resolve: Mapping[str, tuple[str, int]] | None = None,
+        deny: frozenset[str] | None = None,
+    ) -> None:
         """Initialise an empty attempt record.
 
         Args:
@@ -490,13 +522,35 @@ class ConnectProxy:
                 ``"host:port" -> (host, port)``. Empty by default, which leaves
                 every target to the system resolver and is what the transport
                 tests want.
+            deny: CONNECT targets, as ``"host:port"``, that this proxy refuses
+                with 502 without opening any outbound connection. The refusal
+                does not depend on what is listening anywhere, which a
+                resolve-to-a-closed-port deny cannot promise. Empty by default.
+                A ``frozenset`` rather than any iterable, so a bare string --
+                itself an iterable of characters -- is a type error instead of
+                a deny set that silently matches nothing. Matched on the
+                target as the dial reads it -- the host case-folded, its
+                trailing dots dropped and the port through ``int`` -- so a
+                re-spelled denied host or port is still refused. Fixed at
+                construction: :attr:`deny` is read-only.
         """
         self.port = 0
         self.attempts: list[ConnectAttempt] = []
         self.resolve = dict(resolve or {})
+        self._deny = deny or frozenset()
+        self._deny_dialled = frozenset(_dialled_name(t) for t in self._deny)
         self._server: asyncio.Server | None = None
         self._tunnels: set[asyncio.Task[None]] = set()
         self._writers: set[asyncio.StreamWriter] = set()
+
+    @property
+    def deny(self) -> frozenset[str]:
+        """The denied CONNECT targets, as given at construction.
+
+        Read-only: ``handle`` matches against a dialled form derived once from
+        this set, so a reassignment would leave that guard on the old targets.
+        """
+        return self._deny
 
     async def start(self, ssl_context: ssl.SSLContext) -> None:
         """Begin listening on an ephemeral 127.0.0.1 port.
@@ -545,7 +599,7 @@ class ConnectProxy:
         await _drain_server(server, self._writers)
 
     async def handle(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
-        """Serve one CONNECT exchange: record it, check auth, then pipe.
+        """Serve one CONNECT exchange: record it, check auth and deny, then pipe.
 
         Args:
             reader: The client side of the accepted (already TLS) connection.
@@ -584,6 +638,14 @@ class ConnectProxy:
                 await writer.drain()
                 return
 
+            if _dialled_name(target) in self._deny_dialled:
+                # Refused before any outbound connection: the attempt is on the
+                # record with no source port, exactly like an unreachable
+                # upstream, but nothing was dialled to find that out.
+                writer.write(b"HTTP/1.1 502 Bad Gateway\r\n\r\n")
+                await writer.drain()
+                return
+
             host, port_text = target.rsplit(":", 1)
             # The harness owns the resolver because the harness is the proxy
             # (§5.3): a client tunnelling to a `.invalid` name never resolves
@@ -594,7 +656,8 @@ class ConnectProxy:
             except OSError:
                 # Distinguishable from "no tunnel attempted": the attempt is on
                 # the record with no source port, and the client gets a status
-                # rather than a silent close.
+                # rather than a silent close. A denied target answers the same
+                # 502 with the same record; the deny set says which it was.
                 writer.write(b"HTTP/1.1 502 Bad Gateway\r\n\r\n")
                 await writer.drain()
                 return
