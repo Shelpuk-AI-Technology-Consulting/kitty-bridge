@@ -3416,7 +3416,8 @@ What it provides:
 - **The fixtures**, registered as a pytest plugin from `tests/conftest.py`, so a test asks for
   `connect_proxy` or `tls_target` by name and imports nothing.
 - **`ConnectAttempt.source_port`** — the local port of the proxy's outbound socket for each tunnel
-  it opens, and `None` where no tunnel was opened (rejected auth, or an unreachable upstream).
+  it opens, and `None` where no tunnel was opened (rejected auth, a denied target, or an
+  unreachable upstream).
   This is §5.2.1's join key; target and auth status alone cannot identify a connection at both
   ends.
 - **`unattributable_peer_ports(peer_ports, attempts)`** — §5.2.1's assertion, stated once so each
@@ -3438,6 +3439,12 @@ What it provides:
   a client tunnelling to a `.invalid` name never resolves it itself, so this is the only place the
   name can be mapped. **Shipped here, not in T-E1**, because T-E1 would otherwise have to edit a
   module five tickets consume — the coordination problem Milestone 0 exists to remove.
+- **The deny set** — `ConnectProxy(deny=...)`, a `frozenset[str]` of `host:port` targets the
+  proxy refuses with a 502 before it resolves or dials anything; the attempt is still recorded,
+  with `source_port` `None`. `SealedNetwork` passes the real upstreams (`chatgpt.com` and
+  `auth.openai.com`, ports 80 and 443) as this set. *Added by the v1.24.0 release fix:* the
+  earlier wiring resolved those names to `127.0.0.2`, which is a loopback address, not a closed
+  one, and a runner with a service listening on 443 accepted the tunnel.
 
 Still **T-E1's** (KBR-61): the per-transport **direct**-route override §5.2.2 phase 1 needs, and
 which transport gets which route. T-W5 ships the seam, not the policy.

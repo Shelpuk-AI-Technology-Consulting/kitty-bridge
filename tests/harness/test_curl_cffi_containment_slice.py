@@ -746,8 +746,8 @@ class TestDirectRouteBlocksRealEgress:
         )
         assert result.connections == [], (
             f"recorder accepted {len(result.connections)} connection(s): the proxy "
-            "established a tunnel to the real upstream — deny entries in the proxy's "
-            "resolve map did not fire"
+            "established a tunnel to the real upstream — the proxy's deny set did not "
+            "fire"
         )
         assert result.captures == [], (
             f"recorder saw {len(result.captures)} capture(s): a real request reached the upstream"
