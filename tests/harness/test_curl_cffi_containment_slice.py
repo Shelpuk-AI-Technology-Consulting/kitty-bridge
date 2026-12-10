@@ -312,11 +312,12 @@ class CurlCffiContainment(ContainmentTransport):
         * the **harness hostname** at the recorder's port → ``127.0.0.1`` —
           the seam that makes phase 1 land on the loopback recorder.
         * **real-upstream deny** entries: ``chatgpt.com`` and
-          ``auth.openai.com`` → ``127.0.0.2`` (RFC 5735 blackhole) for
+          ``auth.openai.com`` → ``127.0.0.2`` (a loopback address) for
           ports 80 and 443. If the ``_CODEX_BACKEND_URL`` seam ever
-          silently misses, curl cannot resolve the real host to a
-          reachable address — the request fails with ``ECONNREFUSED``
-          against loopback, not a real TLS handshake to OpenAI. The
+          silently misses, curl cannot resolve the real host to anything
+          off this machine — the request fails against loopback (refused,
+          or a TLS-verification failure if the runner has a service on that
+          port), never a real TLS handshake to OpenAI. The
           phase-2b swap-live check then catches the swap regression with
           no real egress already incurred.
 
@@ -379,10 +380,11 @@ class CurlCffiContainment(ContainmentTransport):
             curl_requests.AsyncSession = original
 
     #: Hosts a silently-missed ``_CODEX_BACKEND_URL`` swap could reach on
-    #: ``openai_subscription``. ``127.0.0.2`` is an RFC-5735-documented
-    #: blackhole address; curling ``{host}:443:127.0.0.2`` resolves the
-    #: hostname to a closed loopback port and the request fails with
-    #: ``ECONNREFUSED``, not a real TLS handshake.
+    #: ``openai_subscription``. ``127.0.0.2`` is a loopback address, not a
+    #: blackhole: curling ``{host}:443:127.0.0.2`` pins the hostname to this
+    #: machine, so the request fails against loopback (refused, or a
+    #: TLS-verification failure where a runner service listens on the port)
+    #: and never reaches the real upstream.
     _REAL_UPSTREAM_HOSTS: tuple[str, ...] = ("chatgpt.com", "auth.openai.com")
 
     async def drive_phase_1(
@@ -599,7 +601,7 @@ class TestDirectRouteBlocksRealEgress:
     Belt-and-braces: ``direct_route`` injects deny entries for
     ``chatgpt.com`` and ``auth.openai.com`` pointing at ``127.0.0.2``
     (the **client-side** deny for phase 1 — curl resolves the real
-    hostname to a closed loopback port). On phase 2b the *client*
+    hostname to loopback, so nothing it dials leaves the machine). On phase 2b the *client*
     never talks to the real host; the **harness proxy** is the egress
     path, and ``ConnectProxy`` falls back to system DNS for any target
     not in its ``resolve`` map — so the deny also lives in
@@ -627,11 +629,11 @@ class TestDirectRouteBlocksRealEgress:
 
         The wiring assertion at the end is what makes this test
         non-vacuous: the three egress assertions below hold identically
-        whether the deny entries are present (curl dials the blackhole)
+        whether the deny entries are present (curl dials loopback)
         or absent (the drive fails for an unrelated reason — bad seeded
         token, DNS refusal). Asserting on the constructed resolver-entry
         snapshot — one harness entry, ``2 × len(_REAL_UPSTREAM_HOSTS)``
-        blackhole entries, nothing else — fails the moment the deny map
+        loopback deny entries, nothing else — fails the moment the deny map
         is emptied or removed, which is the regression the test name
         promises to catch.
         """

@@ -309,7 +309,8 @@ class ConnectAttempt:
         authenticated: Whether the presented Basic credentials matched.
         source_port: Local port of the proxy's outbound socket for this tunnel,
             or ``None`` when no tunnel was opened -- a rejected authentication,
-            or an upstream that refused the connection.
+            a denied target (refused before anything is dialled), or an
+            upstream that refused the connection.
 
     ``source_port`` is §5.2.1's join key. Peer *address* cannot do that job:
     with proxy and upstream on loopback in one process, a tunnelled connection
@@ -485,7 +486,7 @@ class ConnectProxy:
     def __init__(
         self,
         resolve: Mapping[str, tuple[str, int]] | None = None,
-        deny: Iterable[str] | None = None,
+        deny: frozenset[str] | None = None,
     ) -> None:
         """Initialise an empty attempt record.
 
@@ -498,11 +499,14 @@ class ConnectProxy:
                 with 502 without opening any outbound connection. The refusal
                 does not depend on what is listening anywhere, which a
                 resolve-to-a-closed-port deny cannot promise. Empty by default.
+                A ``frozenset`` rather than any iterable, so a bare string --
+                itself an iterable of characters -- is a type error instead of
+                a deny set that silently matches nothing.
         """
         self.port = 0
         self.attempts: list[ConnectAttempt] = []
         self.resolve = dict(resolve or {})
-        self.deny = frozenset(deny or ())
+        self.deny = deny or frozenset()
         self._server: asyncio.Server | None = None
         self._tunnels: set[asyncio.Task[None]] = set()
         self._writers: set[asyncio.StreamWriter] = set()
@@ -611,7 +615,8 @@ class ConnectProxy:
             except OSError:
                 # Distinguishable from "no tunnel attempted": the attempt is on
                 # the record with no source port, and the client gets a status
-                # rather than a silent close.
+                # rather than a silent close. A denied target answers the same
+                # 502 with the same record; the deny set says which it was.
                 writer.write(b"HTTP/1.1 502 Bad Gateway\r\n\r\n")
                 await writer.drain()
                 return

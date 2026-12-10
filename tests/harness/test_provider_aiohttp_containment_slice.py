@@ -962,7 +962,7 @@ class TestOAuthLoginLegContainment:
         )
         # The swap-live check: the tunnel targeted the harness hostname — a
         # missed `harness_oauth_token_url` swap would point the leg at
-        # auth.openai.com, which the proxy's deny map blackholes (and this
+        # auth.openai.com, which the proxy refuses without dialling (and this
         # assertion would name the wrong target).
         assert all(a.target.startswith(f"{HARNESS_UPSTREAM_HOST}:") for a in sealed_network.proxy.attempts), (
             f"proxy saw CONNECT targets {[a.target for a in sealed_network.proxy.attempts]}, "

@@ -273,7 +273,7 @@ class TestProxiedLegResolution:
         target is mapped to a live listener and must still be refused.
         """
         target = "chatgpt.com:443"
-        proxy = ConnectProxy(resolve={target: ("127.0.0.1", tcp_sink.port)}, deny={target})
+        proxy = ConnectProxy(resolve={target: ("127.0.0.1", tcp_sink.port)}, deny=frozenset({target}))
         await proxy.start(server_ssl_context(certs.proxy_cert, certs.proxy_key))
         try:
             _reader, writer, status = await _open_tunnel(proxy, certs, target)
