@@ -474,8 +474,21 @@ def _dialled_name(target: str) -> str:
     DNS names are case-insensitive and a trailing dot names the same host, so
     ``CHATGPT.COM:443`` and ``chatgpt.com.:443`` both dial ``chatgpt.com:443``.
     A deny compared verbatim would miss them and fall through to that dial.
+    The port is read the way the dial reads it, through ``int``, so
+    ``chatgpt.com:0443`` dials 443 too; a port that does not parse is kept
+    verbatim, and the dial rejects it anyway.
+
+    Args:
+        target: The CONNECT authority, spelled as the client sent it.
+
+    Returns:
+        The same ``host:port`` with the host case-folded, its trailing dots
+        dropped and the port in canonical decimal -- the target the system
+        resolver would dial.
     """
     host, sep, port = target.rpartition(":")
+    if port.isdigit():
+        port = str(int(port))
     return f"{host.rstrip('.').lower()}{sep}{port}"
 
 

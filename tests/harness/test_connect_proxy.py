@@ -291,14 +291,17 @@ class TestProxiedLegResolution:
         finally:
             await proxy.stop()
 
-    @pytest.mark.parametrize("spelling", ["CHATGPT.COM:443", "chatgpt.com.:443", "ChatGPT.com.:443"])
+    @pytest.mark.parametrize(
+        "spelling", ["CHATGPT.COM:443", "chatgpt.com.:443", "ChatGPT.com.:443", "chatgpt.com:0443"]
+    )
     async def test_a_respelled_denied_host_is_still_refused(
         self, certs: CertFiles, tcp_sink: _TcpSink, spelling: str
     ) -> None:
         """The deny matches the host the system resolver would dial, not its spelling.
 
-        DNS is case-insensitive and treats a trailing dot as the same name, so
-        a verbatim match would let ``CHATGPT.COM:443`` miss the set and fall
+        DNS is case-insensitive and treats a trailing dot as the same name, and
+        the dial reads the port through ``int``, so a verbatim match would let
+        ``CHATGPT.COM:443`` or ``chatgpt.com:0443`` miss the set and fall
         through to the real upstream. The re-spelled target is mapped to a
         live listener here, so a miss tunnels to the sink rather than out.
         """
