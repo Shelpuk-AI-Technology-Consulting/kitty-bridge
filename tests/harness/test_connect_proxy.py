@@ -259,6 +259,38 @@ class TestProxiedLegResolution:
         finally:
             writer.close()
 
+    async def test_a_denied_target_is_answered_502_even_when_its_address_listens(
+        self, certs: CertFiles, tcp_sink: _TcpSink
+    ) -> None:
+        """A denied target opens no tunnel, whatever is listening where it would go.
+
+        The containment harness denies the real upstream names on the proxy's
+        outbound leg. It used to do that by resolving them to ``127.0.0.2``,
+        trusting that loopback port to be closed. It is not closed when the
+        runner has a service on that port on all interfaces, and a release run
+        on Python 3.11 tunnelled to ``chatgpt.com:443`` that way. A deny must
+        not depend on what the machine happens to run, so here the denied
+        target is mapped to a live listener and must still be refused.
+        """
+        target = "chatgpt.com:443"
+        proxy = ConnectProxy(resolve={target: ("127.0.0.1", tcp_sink.port)}, deny={target})
+        await proxy.start(server_ssl_context(certs.proxy_cert, certs.proxy_key))
+        try:
+            _reader, writer, status = await _open_tunnel(proxy, certs, target)
+            try:
+                assert "502" in status
+
+                assert len(proxy.attempts) == 1
+                assert proxy.attempts[0].target == target
+                assert proxy.attempts[0].authenticated is True
+                # Load-bearing, as in the rejected-authentication test above:
+                # a source port would mean the proxy dialled the listener.
+                assert proxy.attempts[0].source_port is None
+            finally:
+                writer.close()
+        finally:
+            await proxy.stop()
+
     async def test_the_target_certificate_answers_to_the_harness_name(
         self, certs: CertFiles, tls_target: TlsTarget
     ) -> None:

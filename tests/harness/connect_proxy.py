@@ -482,7 +482,11 @@ class ConnectProxy:
     direct route when the gateway fails.
     """
 
-    def __init__(self, resolve: Mapping[str, tuple[str, int]] | None = None) -> None:
+    def __init__(
+        self,
+        resolve: Mapping[str, tuple[str, int]] | None = None,
+        deny: Iterable[str] | None = None,
+    ) -> None:
         """Initialise an empty attempt record.
 
         Args:
@@ -490,10 +494,15 @@ class ConnectProxy:
                 ``"host:port" -> (host, port)``. Empty by default, which leaves
                 every target to the system resolver and is what the transport
                 tests want.
+            deny: CONNECT targets, as ``"host:port"``, that this proxy refuses
+                with 502 without opening any outbound connection. The refusal
+                does not depend on what is listening anywhere, which a
+                resolve-to-a-closed-port deny cannot promise. Empty by default.
         """
         self.port = 0
         self.attempts: list[ConnectAttempt] = []
         self.resolve = dict(resolve or {})
+        self.deny = frozenset(deny or ())
         self._server: asyncio.Server | None = None
         self._tunnels: set[asyncio.Task[None]] = set()
         self._writers: set[asyncio.StreamWriter] = set()
@@ -581,6 +590,14 @@ class ConnectProxy:
             self.attempts.append(attempt)
             if not authenticated:
                 writer.write(b"HTTP/1.1 407 Proxy Authentication Required\r\n\r\n")
+                await writer.drain()
+                return
+
+            if target in self.deny:
+                # Refused before any outbound connection: the attempt is on the
+                # record with no source port, exactly like an unreachable
+                # upstream, but nothing was dialled to find that out.
+                writer.write(b"HTTP/1.1 502 Bad Gateway\r\n\r\n")
                 await writer.drain()
                 return
 

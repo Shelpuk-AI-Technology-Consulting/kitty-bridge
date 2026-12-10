@@ -129,7 +129,7 @@ _SKIP_REASON = (
 #: Canonical deny coverage — the host/port set every deny map (client-side
 #: and proxy-side) must cover. Hardcoded so the wiring assertion is
 #: independent of the constants under test (``_REAL_UPSTREAM_HOSTS`` on the
-#: client, ``_REAL_UPSTREAM_DENY_RESOLVE`` in :mod:`harness.containment`).
+#: client, ``_REAL_UPSTREAM_DENY`` in :mod:`harness.containment`).
 #: Module-level so method bodies see them by bare name; class attributes
 #: would force ``self.`` to disambiguate. Used by
 #: :class:`TestDirectRouteBlocksRealEgress`'s phase-1 wiring assertion.
@@ -603,13 +603,13 @@ class TestDirectRouteBlocksRealEgress:
     never talks to the real host; the **harness proxy** is the egress
     path, and ``ConnectProxy`` falls back to system DNS for any target
     not in its ``resolve`` map — so the deny also lives in
-    ``SealedNetwork``'s map (``_REAL_UPSTREAM_DENY_RESOLVE`` in
+    ``SealedNetwork``'s proxy, as a refusal (``_REAL_UPSTREAM_DENY`` in
     :mod:`harness.containment`). Together: no plausible regression
     anywhere in the swap life-cycle can produce a real handshake.
 
     The canonical deny coverage is hardcoded in this module as
     module-level constants ``_CANONICAL_DENY_HOSTS`` / ``_CANONICAL_DENY_PORTS`` —
-    *not* derived from ``_REAL_UPSTREAM_HOSTS`` or ``_REAL_UPSTREAM_DENY_RESOLVE`` —
+    *not* derived from ``_REAL_UPSTREAM_HOSTS`` or ``_REAL_UPSTREAM_DENY`` —
     so the wiring assertion is not tautological: it cross-checks the
     two deny sources against an independent source of truth. Coordinated
     emptying of both deny maps is the regression the test exists to
@@ -671,7 +671,7 @@ class TestDirectRouteBlocksRealEgress:
         # under test — the round-10 review caught this as tautological
         # because the test's only job is to police that constant), and
         # BOTH the client-side (``direct_route`` snapshot) and the
-        # proxy-side (``harness.containment._REAL_UPSTREAM_DENY_RESOLVE``)
+        # proxy-side (``harness.containment._REAL_UPSTREAM_DENY``)
         # deny maps must equal it. Coordinated emptying fails BOTH
         # cross-checks; emptying one side fails the half that empties.
         from harness import containment as _hc
@@ -691,7 +691,7 @@ class TestDirectRouteBlocksRealEgress:
             "Emptying or shortening _REAL_UPSTREAM_HOSTS reopens the "
             "phase-1 real-egress window."
         )
-        assert set(_hc._REAL_UPSTREAM_DENY_RESOLVE) == expected_pairs, (
+        assert set(_hc._REAL_UPSTREAM_DENY) == expected_pairs, (
             "proxy-side deny map drift: the deny map in harness.containment "
             "must cover the same canonical deny pairs the client does; "
             "otherwise the phase-2b test stops being a real-egress cross-check."
@@ -708,14 +708,13 @@ class TestDirectRouteBlocksRealEgress:
 
         On a CONNECT through the harness proxy whose target is **not** the
         harness hostname (i.e., the seam missed and the adapter requested
-        ``chatgpt.com:443``), ``ConnectProxy`` looks up the target in its
-        resolve map. A miss falls back to ``asyncio.open_connection(host,
-        port)`` which resolves via system DNS — the deny entries in
-        :mod:`harness.containment` map ``chatgpt.com:443 → 127.0.0.2``
-        so the proxy resolves the real hostname to a closed loopback port
-        and answers 502. No real handshake occurs from the CI runner; the
-        attempt is on the record with ``source_port is None`` (a refused
-        authenticate-or-resolve).
+        ``chatgpt.com:443``), a resolve-map miss would fall back to
+        ``asyncio.open_connection(host, port)`` via system DNS. The
+        proxy's deny list in :mod:`harness.containment` refuses
+        ``chatgpt.com:443`` first: it answers 502 without dialling
+        anything, so no handshake occurs from the CI runner whatever it
+        has listening, and the attempt is on the record with
+        ``source_port is None``.
         """
         import contextlib as _cl
 
@@ -760,7 +759,7 @@ class TestDirectRouteBlocksRealEgress:
                 "established through the proxy to {attempt.target!r}"
             )
         # The deny target's exact hostname is documented in
-        # ``harness.containment._REAL_UPSTREAM_DENY_RESOLVE``. The test does
+        # ``harness.containment._REAL_UPSTREAM_DENY``. The test does
         # not assert against the hostname literal directly — CodeQL's
         # ``py/incomplete-url-substring-sanitization`` flags any containment
         # or equality check with a URL-derived value when a hostname

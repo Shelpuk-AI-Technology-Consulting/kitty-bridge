@@ -786,6 +786,17 @@ class TestSealedNetwork:
         assert host == "127.0.0.1"
         assert port == sealed_network.recorder.port
 
+    async def test_proxy_denies_the_real_upstream_names(self, sealed_network: SealedNetwork) -> None:
+        """The real upstreams a missed seam would reach are refused by the proxy itself.
+
+        A deny that resolves the names to a loopback address relies on nothing
+        listening there; a runner with a service on that port on all
+        interfaces turned it into a live tunnel. The proxy's own deny list does
+        not depend on the machine.
+        """
+        for target in ("chatgpt.com:80", "chatgpt.com:443", "auth.openai.com:80", "auth.openai.com:443"):
+            assert target in sealed_network.proxy.deny, target
+
     async def test_proxy_records_no_attempts_with_no_client(self, sealed_network: SealedNetwork) -> None:
         """A sealed network with no client reports zero CONNECT attempts."""
         assert sealed_network.proxy.attempts == []
