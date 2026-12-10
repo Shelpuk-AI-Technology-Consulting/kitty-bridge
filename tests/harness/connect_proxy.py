@@ -468,6 +468,17 @@ async def _pipe(source: asyncio.StreamReader, sink: asyncio.StreamWriter) -> Non
         pass
 
 
+def _dialled_name(target: str) -> str:
+    """Return ``host:port`` spelled the way the system resolver treats it.
+
+    DNS names are case-insensitive and a trailing dot names the same host, so
+    ``CHATGPT.COM:443`` and ``chatgpt.com.:443`` both dial ``chatgpt.com:443``.
+    A deny compared verbatim would miss them and fall through to that dial.
+    """
+    host, sep, port = target.rpartition(":")
+    return f"{host.rstrip('.').lower()}{sep}{port}"
+
+
 class ConnectProxy:
     """Minimal TLS CONNECT proxy enforcing Basic auth and recording attempts.
 
@@ -501,12 +512,15 @@ class ConnectProxy:
                 resolve-to-a-closed-port deny cannot promise. Empty by default.
                 A ``frozenset`` rather than any iterable, so a bare string --
                 itself an iterable of characters -- is a type error instead of
-                a deny set that silently matches nothing.
+                a deny set that silently matches nothing. Matched on the
+                host as the resolver would dial it -- case-folded, trailing
+                dot dropped -- so a re-spelled denied host is still refused.
         """
         self.port = 0
         self.attempts: list[ConnectAttempt] = []
         self.resolve = dict(resolve or {})
         self.deny = deny or frozenset()
+        self._deny_dialled = frozenset(_dialled_name(t) for t in self.deny)
         self._server: asyncio.Server | None = None
         self._tunnels: set[asyncio.Task[None]] = set()
         self._writers: set[asyncio.StreamWriter] = set()
@@ -597,7 +611,7 @@ class ConnectProxy:
                 await writer.drain()
                 return
 
-            if target in self.deny:
+            if _dialled_name(target) in self._deny_dialled:
                 # Refused before any outbound connection: the attempt is on the
                 # record with no source port, exactly like an unreachable
                 # upstream, but nothing was dialled to find that out.

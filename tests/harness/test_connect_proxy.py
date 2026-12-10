@@ -291,6 +291,33 @@ class TestProxiedLegResolution:
         finally:
             await proxy.stop()
 
+    @pytest.mark.parametrize("spelling", ["CHATGPT.COM:443", "chatgpt.com.:443", "ChatGPT.com.:443"])
+    async def test_a_respelled_denied_host_is_still_refused(
+        self, certs: CertFiles, tcp_sink: _TcpSink, spelling: str
+    ) -> None:
+        """The deny matches the host the system resolver would dial, not its spelling.
+
+        DNS is case-insensitive and treats a trailing dot as the same name, so
+        a verbatim match would let ``CHATGPT.COM:443`` miss the set and fall
+        through to the real upstream. The re-spelled target is mapped to a
+        live listener here, so a miss tunnels to the sink rather than out.
+        """
+        proxy = ConnectProxy(
+            resolve={spelling: ("127.0.0.1", tcp_sink.port)},
+            deny=frozenset({"chatgpt.com:443"}),
+        )
+        await proxy.start(server_ssl_context(certs.proxy_cert, certs.proxy_key))
+        try:
+            _reader, writer, status = await _open_tunnel(proxy, certs, spelling)
+            try:
+                assert "502" in status
+                assert len(proxy.attempts) == 1
+                assert proxy.attempts[0].source_port is None
+            finally:
+                writer.close()
+        finally:
+            await proxy.stop()
+
     async def test_the_target_certificate_answers_to_the_harness_name(
         self, certs: CertFiles, tls_target: TlsTarget
     ) -> None:

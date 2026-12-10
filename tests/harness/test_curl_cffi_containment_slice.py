@@ -126,7 +126,7 @@ _SKIP_REASON = (
     "Python <3.11: proxied §5.2.2 phases skip (KBR-63 scope decision; see module docstring)"
 )
 
-#: Canonical deny coverage — the host/port set every deny map (client-side
+#: Canonical deny coverage — the host/port set every deny list (client-side
 #: and proxy-side) must cover. Hardcoded so the wiring assertion is
 #: independent of the constants under test (``_REAL_UPSTREAM_HOSTS`` on the
 #: client, ``_REAL_UPSTREAM_DENY`` in :mod:`harness.containment`).
@@ -614,7 +614,7 @@ class TestDirectRouteBlocksRealEgress:
     *not* derived from ``_REAL_UPSTREAM_HOSTS`` or ``_REAL_UPSTREAM_DENY`` —
     so the wiring assertion is not tautological: it cross-checks the
     two deny sources against an independent source of truth. Coordinated
-    emptying of both deny maps is the regression the test exists to
+    emptying of both deny lists is the regression the test exists to
     catch; shortening only one is the catch on either half of the
     cross-check.
     """
@@ -674,7 +674,7 @@ class TestDirectRouteBlocksRealEgress:
         # because the test's only job is to police that constant), and
         # BOTH the client-side (``direct_route`` snapshot) and the
         # proxy-side (``harness.containment._REAL_UPSTREAM_DENY``)
-        # deny maps must equal it. Coordinated emptying fails BOTH
+        # deny lists must equal it. Coordinated emptying fails BOTH
         # cross-checks; emptying one side fails the half that empties.
         from harness import containment as _hc
 
@@ -694,7 +694,7 @@ class TestDirectRouteBlocksRealEgress:
             "phase-1 real-egress window."
         )
         assert set(_hc._REAL_UPSTREAM_DENY) == expected_pairs, (
-            "proxy-side deny map drift: the deny map in harness.containment "
+            "proxy-side deny set drift: the deny set in harness.containment "
             "must cover the same canonical deny pairs the client does; "
             "otherwise the phase-2b test stops being a real-egress cross-check."
         )
@@ -758,7 +758,7 @@ class TestDirectRouteBlocksRealEgress:
         for attempt in result.attempts:
             assert attempt.source_port is None, (
                 f"attempt {attempt!r} carries a tunnel source port: a tunnel was "
-                "established through the proxy to {attempt.target!r}"
+                f"established through the proxy to {attempt.target!r}"
             )
         # The deny target's exact hostname is documented in
         # ``harness.containment._REAL_UPSTREAM_DENY``. The test does
@@ -769,7 +769,7 @@ class TestDirectRouteBlocksRealEgress:
         # mechanism is what the test asserts; the URL identity is the
         # test fixture's contract, not part of the verification surface.
         # Any future change to the seam-miss URL must keep it inside the
-        # deny map; an out-of-map URL would surface as a non-None
+        # proxy's deny set; a URL outside it would surface as a non-None
         # ``source_port`` here, which is the assertion that catches it.
 
 
