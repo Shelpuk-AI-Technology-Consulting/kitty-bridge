@@ -40,6 +40,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import contextlib
 import dataclasses
 import ssl
 import subprocess
@@ -487,7 +488,9 @@ def _dialled_name(target: str) -> str:
         resolver would dial.
     """
     host, sep, port = target.rpartition(":")
-    if port.isdigit():
+    # ``suppress`` rather than ``isdigit``: ``int`` also takes ``+443`` and
+    # `` 443``, and the key must agree with the dial on every spelling.
+    with contextlib.suppress(ValueError):
         port = str(int(port))
     return f"{host.rstrip('.').lower()}{sep}{port}"
 

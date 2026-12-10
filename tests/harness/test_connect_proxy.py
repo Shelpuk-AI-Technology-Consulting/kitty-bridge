@@ -292,7 +292,7 @@ class TestProxiedLegResolution:
             await proxy.stop()
 
     @pytest.mark.parametrize(
-        "spelling", ["CHATGPT.COM:443", "chatgpt.com.:443", "ChatGPT.com.:443", "chatgpt.com:0443"]
+        "spelling", ["CHATGPT.COM:443", "chatgpt.com.:443", "ChatGPT.com.:443", "chatgpt.com:0443", "chatgpt.com:+443"]
     )
     async def test_a_respelled_denied_host_is_still_refused(
         self, certs: CertFiles, tcp_sink: _TcpSink, spelling: str
