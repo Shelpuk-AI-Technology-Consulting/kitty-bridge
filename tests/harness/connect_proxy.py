@@ -529,17 +529,28 @@ class ConnectProxy:
                 A ``frozenset`` rather than any iterable, so a bare string --
                 itself an iterable of characters -- is a type error instead of
                 a deny set that silently matches nothing. Matched on the
-                host as the resolver would dial it -- case-folded, trailing
-                dot dropped -- so a re-spelled denied host is still refused.
+                target as the dial reads it -- the host case-folded, its
+                trailing dots dropped and the port through ``int`` -- so a
+                re-spelled denied host or port is still refused. Fixed at
+                construction: :attr:`deny` is read-only.
         """
         self.port = 0
         self.attempts: list[ConnectAttempt] = []
         self.resolve = dict(resolve or {})
-        self.deny = deny or frozenset()
-        self._deny_dialled = frozenset(_dialled_name(t) for t in self.deny)
+        self._deny = deny or frozenset()
+        self._deny_dialled = frozenset(_dialled_name(t) for t in self._deny)
         self._server: asyncio.Server | None = None
         self._tunnels: set[asyncio.Task[None]] = set()
         self._writers: set[asyncio.StreamWriter] = set()
+
+    @property
+    def deny(self) -> frozenset[str]:
+        """The denied CONNECT targets, as given at construction.
+
+        Read-only: ``handle`` matches against a dialled form derived once from
+        this set, so a reassignment would leave that guard on the old targets.
+        """
+        return self._deny
 
     async def start(self, ssl_context: ssl.SSLContext) -> None:
         """Begin listening on an ephemeral 127.0.0.1 port.
@@ -588,7 +599,7 @@ class ConnectProxy:
         await _drain_server(server, self._writers)
 
     async def handle(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
-        """Serve one CONNECT exchange: record it, check auth, then pipe.
+        """Serve one CONNECT exchange: record it, check auth and deny, then pipe.
 
         Args:
             reader: The client side of the accepted (already TLS) connection.

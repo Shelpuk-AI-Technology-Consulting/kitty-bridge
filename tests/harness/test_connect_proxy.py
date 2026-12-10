@@ -321,6 +321,18 @@ class TestProxiedLegResolution:
         finally:
             await proxy.stop()
 
+    def test_the_deny_set_cannot_be_reassigned_after_construction(self) -> None:
+        """A reassigned deny would leave the matcher on the old set: refuse it.
+
+        The proxy derives the dialled form of the deny once, at construction.
+        Assigning ``proxy.deny`` afterwards must fail loudly rather than leave
+        a guard that silently matches the old targets.
+        """
+        proxy = ConnectProxy(deny=frozenset({"chatgpt.com:443"}))
+        assert proxy.deny == frozenset({"chatgpt.com:443"})
+        with pytest.raises(AttributeError):
+            proxy.deny = frozenset({"auth.openai.com:443"})  # type: ignore[misc]
+
     async def test_the_target_certificate_answers_to_the_harness_name(
         self, certs: CertFiles, tls_target: TlsTarget
     ) -> None:
