@@ -47,6 +47,28 @@ Verified sources (2026-08, via Kindly Web Search):
   pointed at ``https://api.minimax.io/anthropic``, or as ``minimax_token``;
   a plain ``anthropic`` profile cannot, because that adapter does not read
   ``provider_config["base_url"]`` (SYSTEM_DESIGN.md §10.1).
+- ``deepseek-flash`` (verified 2026-12-14; value set by the project owner):
+  DeepSeek's Anthropic API guide names ``deepseek-flash`` as a model id on
+  ``https://api.deepseek.com/anthropic`` (``claude-sonnet``/``claude-haiku``
+  names map to it); Tencent Cloud TokenHub lists it with a 1M window and a
+  Fireworks router listing gives 1,000,000. The packaged metadata carries a
+  third figure: OpenRouter's alias ``~deepseek/deepseek-flash-latest`` at
+  1,048,576, which that alias spelling keeps resolving. Pinned at 1,000,000,
+  the owner's 1M and the lower figure, as for ``MiniMax-M4`` (D2). The key
+  is DeepSeek's own lowercase id; ``DeepSeek-Flash`` reaches it because
+  lookups are case-insensitive. Absent from model_metadata.json under
+  that name (OpenRouter has only ``~deepseek/deepseek-flash-latest``), so
+  without the pin it fell back to DEFAULT_CONTEXT_TOKENS (200k). Profiles
+  reach it as ``custom_anthropic`` pointed at DeepSeek's Anthropic endpoint,
+  or as ``custom_openai`` pointed at its Chat Completions endpoint, where
+  DeepSeek's Models & Pricing page names the same id. The Anthropic endpoint's
+  ``claude-sonnet``/``claude-haiku`` aliases do not get the pin and still
+  resolve the 200k default: the catalog is provider-agnostic, so pinning them
+  would give every real Anthropic profile of those names a wrong 1M window.
+  ``deepseek-pro`` is not a DeepSeek API id (its pro model is
+  ``deepseek-v4-pro``, which resolves 1,048,576 through the metadata table);
+  the spelling exists only as OpenRouter's ``~deepseek/deepseek-pro-latest``
+  alias and is not pinned.
 """
 
 from __future__ import annotations
@@ -72,6 +94,7 @@ EXPECTED_CATALOG: dict[str, int] = {
     "glm-5.3-flash": 1_048_576,
     "glm-5.2": 1_048_576,
     "deepseek-v4-flash": 1_048_576,
+    "deepseek-flash": 1_000_000,
 }
 
 # The catalog is provider-agnostic: every cloud-native key resolves under any
@@ -169,6 +192,7 @@ class TestPackagedCatalogSuffixSpelling:
             ("z-ai/glm-5.3-flash", 1_048_576),
             ("z-ai/glm-5.2", 1_048_576),
             ("deepseek/deepseek-v4-flash", 1_048_576),
+            ("deepseek/DeepSeek-Flash", 1_000_000),
         ],
     )
     def test_vendor_prefixed_model_matches_catalog(self, model, expected):
@@ -229,11 +253,64 @@ class TestMiniMaxM4Profiles:
         assert get_balancing_min_context_tokens(backends) == 1_000_000
 
 
+_DEEPSEEK_ANTHROPIC_ENDPOINT = "https://api.deepseek.com/anthropic"
+_DEEPSEEK_OPENAI_ENDPOINT = "https://api.deepseek.com/v1"
+
+
+class TestDeepSeekFlashProfiles:
+    """DeepSeek-Flash gets its 1M window on either of DeepSeek's endpoints.
+
+    The rows are the two shapes that reach the model: ``custom_anthropic``
+    pointed at DeepSeek's Anthropic-compatible endpoint (the shape the project
+    owner runs) and ``custom_openai`` pointed at its Chat Completions endpoint,
+    the DeepSeek setup the README documents; DeepSeek's Models & Pricing page
+    names ``deepseek-flash`` as the model id there too. Both the owner's
+    ``DeepSeek-Flash`` spelling and DeepSeek's own lowercase id are rows. The
+    lookup goes through a validated :class:`Profile`, so a shape the schema
+    rejects fails here.
+    """
+
+    @pytest.mark.parametrize("model", ["DeepSeek-Flash", "deepseek-flash"])
+    @pytest.mark.parametrize(
+        ("provider", "base_url"),
+        [
+            ("custom_anthropic", _DEEPSEEK_ANTHROPIC_ENDPOINT),
+            ("custom_openai", _DEEPSEEK_OPENAI_ENDPOINT),
+        ],
+    )
+    def test_profile_resolves_one_million_tokens(self, provider, base_url, model):
+        """Resolve the pin through a validated ``Profile`` rather than a bare lookup."""
+        import uuid
+
+        from kitty.profiles.schema import Profile
+        from kitty.providers.model_context import get_model_context_tokens
+
+        profile = Profile(
+            name="deepseek-flash",
+            provider=provider,
+            model=model,
+            auth_ref=str(uuid.uuid4()),
+            provider_config={"base_url": base_url},
+        )
+
+        assert get_model_context_tokens(profile.provider, profile.model, profile.provider_config) == 1_000_000
+
+    def test_balancing_pool_of_one_million_members_keeps_one_million(self):
+        """A pool of DeepSeek-Flash and MiniMax-M4 members is not dragged down to the default."""
+        from kitty.providers.model_context import get_balancing_min_context_tokens
+
+        backends = [
+            ("custom_anthropic", "DeepSeek-Flash", {"base_url": _DEEPSEEK_ANTHROPIC_ENDPOINT}),
+            ("custom_anthropic", "MiniMax-M4", {"base_url": _MINIMAX_ANTHROPIC_ENDPOINT}),
+        ]
+        assert get_balancing_min_context_tokens(backends) == 1_000_000
+
+
 class TestPackagedCatalogPriority:
     """The packaged catalog outranks provider_config and the default.
 
-    ``qwen3.8-max``, the two MiniMax M3.1 Flash entries and ``MiniMax-M4``
-    have no metadata counterpart, so for those rows the shipped catalog alone
+    ``qwen3.8-max``, the two MiniMax M3.1 Flash entries, ``MiniMax-M4`` and
+    ``deepseek-flash`` have no metadata counterpart, so for those rows the shipped catalog alone
     already distinguishes catalog-over-metadata: without the pins their
     spellings resolve the 200k default, since the metadata table cannot answer
     them at all. The other pinned rows still coincide with their metadata
