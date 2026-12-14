@@ -53,6 +53,12 @@ catalog is provider-agnostic and the pin would hand every real Anthropic
 `claude-sonnet` profile a wrong 1M window. Profiles should name the model
 `deepseek-flash` (or `DeepSeek-Flash`) to get the 1M window.
 
+`deepseek-pro` is not pinned either, because it is not a DeepSeek API id:
+DeepSeek's Models & Pricing page lists `deepseek-flash` and `deepseek-v4-pro`.
+`deepseek-v4-pro` already resolves 1,048,576 through the metadata table
+(`deepseek/deepseek-v4-pro`, via the suffix rule); `deepseek-pro` exists only
+as OpenRouter's `~deepseek/deepseek-pro-latest` alias and falls to 200,000.
+
 ## Tests (written first, seen failing)
 
 - `tests/test_model_context_packaged_catalog.py`: the catalog row in
