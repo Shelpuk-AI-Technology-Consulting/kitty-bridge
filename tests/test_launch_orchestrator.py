@@ -812,6 +812,7 @@ class TestOneMillionWindowReachesClaudeCode:
             ("custom_anthropic", "MiniMax-M4", {"base_url": "https://api.minimax.io/anthropic"}),
             ("minimax_token", "MiniMax-M4", {}),
             ("custom_anthropic", "DeepSeek-Flash", {"base_url": "https://api.deepseek.com/anthropic"}),
+            ("custom_openai", "DeepSeek-Flash", {"base_url": "https://api.deepseek.com/v1"}),
         ],
     )
     async def test_single_profile_child_sees_one_million(self, provider, model, provider_config):

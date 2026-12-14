@@ -51,12 +51,17 @@ Verified sources (2026-08, via Kindly Web Search):
   DeepSeek's Anthropic API guide names ``deepseek-flash`` as a model id on
   ``https://api.deepseek.com/anthropic`` (``claude-sonnet``/``claude-haiku``
   names map to it); Tencent Cloud TokenHub lists it with a 1M window and a
-  Fireworks router listing gives 1,000,000. Pinned at 1,000,000, the owner's
-  1M. The key is DeepSeek's own lowercase id; ``DeepSeek-Flash`` reaches it
-  because lookups are case-insensitive. Absent from model_metadata.json under
+  Fireworks router listing gives 1,000,000. The packaged metadata carries a
+  third figure: OpenRouter's alias ``~deepseek/deepseek-flash-latest`` at
+  1,048,576, which that alias spelling keeps resolving. Pinned at 1,000,000,
+  the owner's 1M and the lower figure, as for ``MiniMax-M4`` (D2). The key
+  is DeepSeek's own lowercase id; ``DeepSeek-Flash`` reaches it because
+  lookups are case-insensitive. Absent from model_metadata.json under
   that name (OpenRouter has only ``~deepseek/deepseek-flash-latest``), so
   without the pin it fell back to DEFAULT_CONTEXT_TOKENS (200k). Profiles
-  reach it as ``custom_anthropic`` pointed at DeepSeek's Anthropic endpoint.
+  reach it as ``custom_anthropic`` pointed at DeepSeek's Anthropic endpoint,
+  or as ``custom_openai`` pointed at its Chat Completions endpoint, where
+  DeepSeek's Models & Pricing page names the same id.
 """
 
 from __future__ import annotations
@@ -242,19 +247,31 @@ class TestMiniMaxM4Profiles:
 
 
 _DEEPSEEK_ANTHROPIC_ENDPOINT = "https://api.deepseek.com/anthropic"
+_DEEPSEEK_OPENAI_ENDPOINT = "https://api.deepseek.com/v1"
 
 
 class TestDeepSeekFlashProfiles:
-    """DeepSeek-Flash gets its 1M window through a ``custom_anthropic`` profile.
+    """DeepSeek-Flash gets its 1M window on either of DeepSeek's endpoints.
 
-    The profile is pointed at DeepSeek's Anthropic-compatible endpoint, the
-    shape the project owner runs. Both the owner's ``DeepSeek-Flash`` spelling
-    and DeepSeek's own lowercase id are rows. The lookup goes through a
-    validated :class:`Profile`, so a shape the schema rejects fails here.
+    The rows are the two shapes that reach the model: ``custom_anthropic``
+    pointed at DeepSeek's Anthropic-compatible endpoint (the shape the project
+    owner runs) and ``custom_openai`` pointed at its Chat Completions endpoint,
+    the DeepSeek setup the README documents; DeepSeek's Models & Pricing page
+    names ``deepseek-flash`` as the model id there too. Both the owner's
+    ``DeepSeek-Flash`` spelling and DeepSeek's own lowercase id are rows. The
+    lookup goes through a validated :class:`Profile`, so a shape the schema
+    rejects fails here.
     """
 
     @pytest.mark.parametrize("model", ["DeepSeek-Flash", "deepseek-flash"])
-    def test_custom_anthropic_profile_resolves_one_million_tokens(self, model):
+    @pytest.mark.parametrize(
+        ("provider", "base_url"),
+        [
+            ("custom_anthropic", _DEEPSEEK_ANTHROPIC_ENDPOINT),
+            ("custom_openai", _DEEPSEEK_OPENAI_ENDPOINT),
+        ],
+    )
+    def test_profile_resolves_one_million_tokens(self, provider, base_url, model):
         """Resolve the pin through a validated ``Profile`` rather than a bare lookup."""
         import uuid
 
@@ -263,10 +280,10 @@ class TestDeepSeekFlashProfiles:
 
         profile = Profile(
             name="deepseek-flash",
-            provider="custom_anthropic",
+            provider=provider,
             model=model,
             auth_ref=str(uuid.uuid4()),
-            provider_config={"base_url": _DEEPSEEK_ANTHROPIC_ENDPOINT},
+            provider_config={"base_url": base_url},
         )
 
         assert get_model_context_tokens(profile.provider, profile.model, profile.provider_config) == 1_000_000

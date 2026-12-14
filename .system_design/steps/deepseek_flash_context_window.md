@@ -22,7 +22,12 @@ DeepSeek's Anthropic API guide names `deepseek-flash` as a model id on
 `https://api.deepseek.com/anthropic`, and maps `claude-sonnet` and
 `claude-haiku` names onto it. DeepSeek's docs do not state the number;
 Tencent Cloud TokenHub lists the model with a 1M window, and a Fireworks
-router listing gives 1,000,000.
+router listing gives 1,000,000. The packaged metadata snapshot carries a third
+figure for the same model: OpenRouter's alias `~deepseek/deepseek-flash-latest`
+is listed at 1,048,576, so that alias spelling keeps resolving the metadata
+table's higher figure while this key resolves 1,000,000. As for `MiniMax-M4`,
+the pin takes the lower figure (§17.3 D2): an over-pin stops the bridge
+compacting and lets the upstream reject oversized requests.
 
 The key is DeepSeek's own lowercase id. Lookups are case-insensitive, so the
 owner's `DeepSeek-Flash` spelling exact-matches it, and `deepseek/DeepSeek-Flash`
@@ -30,9 +35,15 @@ reaches it through the key-as-suffix rule.
 
 ## Reachable shapes
 
-A `custom_anthropic` profile with `provider_config.base_url` set to
-`https://api.deepseek.com/anthropic`. A plain `anthropic` profile cannot reach
-DeepSeek, because that adapter ignores `base_url` (§10.1).
+- `custom_anthropic` with `provider_config.base_url` set to
+  `https://api.deepseek.com/anthropic`, the shape the project owner runs.
+- `custom_openai` with `provider_config.base_url` set to
+  `https://api.deepseek.com/v1`, the DeepSeek setup the README documents.
+  DeepSeek's Models & Pricing page names `deepseek-flash` as the model id on
+  its OpenAI-format endpoint too.
+
+A plain `anthropic` profile cannot reach DeepSeek, because that adapter ignores
+`base_url` (§10.1).
 
 ## Tests (written first, seen failing)
 
@@ -40,10 +51,10 @@ DeepSeek, because that adapter ignores `base_url` (§10.1).
   `EXPECTED_CATALOG` (resolved under every cloud-native provider and above
   `provider_config["context_window"]`), the `deepseek/DeepSeek-Flash` suffix
   row, and `TestDeepSeekFlashProfiles`: both spellings through a validated
-  `custom_anthropic` `Profile`, and a balancing pool of DeepSeek-Flash and
-  MiniMax-M4 members.
+  `custom_anthropic` and `custom_openai` `Profile`, and a balancing pool of
+  DeepSeek-Flash and MiniMax-M4 members.
 - `tests/test_launch_orchestrator.py`: `TestOneMillionWindowReachesClaudeCode`
-  gains a DeepSeek-Flash row, so the spawned Claude Code child sees
+  gains DeepSeek-Flash rows for both shapes, so the spawned Claude Code child sees
   `CLAUDE_CODE_MAX_CONTEXT_TOKENS=1000000`.
 
 ## Rollout
