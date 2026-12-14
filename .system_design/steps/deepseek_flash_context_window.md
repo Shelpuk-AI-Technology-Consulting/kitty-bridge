@@ -45,6 +45,14 @@ reaches it through the key-as-suffix rule.
 A plain `anthropic` profile cannot reach DeepSeek, because that adapter ignores
 `base_url` (§10.1).
 
+DeepSeek's Anthropic endpoint also serves `claude-sonnet` and `claude-haiku`
+names as aliases of `deepseek-flash`, but those spellings do not get this pin:
+no catalog key matches them, so a profile that names the model `claude-sonnet`
+still resolves the 200,000 default. Pinning them is not the fix, because the
+catalog is provider-agnostic and the pin would hand every real Anthropic
+`claude-sonnet` profile a wrong 1M window. Profiles should name the model
+`deepseek-flash` (or `DeepSeek-Flash`) to get the 1M window.
+
 ## Tests (written first, seen failing)
 
 - `tests/test_model_context_packaged_catalog.py`: the catalog row in

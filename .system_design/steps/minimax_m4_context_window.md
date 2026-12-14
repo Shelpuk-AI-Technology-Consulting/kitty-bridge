@@ -50,7 +50,8 @@ resolver fell through to the 200k default; the launcher handed Claude Code
   runs `launch_async` with the real `ClaudeAdapter` and the real packaged
   catalog, and asserts the spawned child sees
   `CLAUDE_CODE_MAX_CONTEXT_TOKENS=1000000` for `custom_anthropic` and
-  `minimax_token` profiles.
+  `minimax_token` MiniMax-M4 profiles. The class also carries the
+  DeepSeek-Flash rows recorded in `deepseek_flash_context_window.md`.
 
 Rollout: installed clients that hold a synced catalog cache pick the row up
 from the repository's default branch within the 24 h sync window; others get

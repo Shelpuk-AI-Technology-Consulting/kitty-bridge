@@ -61,7 +61,10 @@ Verified sources (2026-08, via Kindly Web Search):
   without the pin it fell back to DEFAULT_CONTEXT_TOKENS (200k). Profiles
   reach it as ``custom_anthropic`` pointed at DeepSeek's Anthropic endpoint,
   or as ``custom_openai`` pointed at its Chat Completions endpoint, where
-  DeepSeek's Models & Pricing page names the same id.
+  DeepSeek's Models & Pricing page names the same id. The endpoint's
+  ``claude-sonnet``/``claude-haiku`` aliases do not get the pin and still
+  resolve the 200k default: the catalog is provider-agnostic, so pinning them
+  would give every real Anthropic profile of those names a wrong 1M window.
 """
 
 from __future__ import annotations
