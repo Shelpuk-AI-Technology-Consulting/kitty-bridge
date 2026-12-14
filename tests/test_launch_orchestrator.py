@@ -775,8 +775,8 @@ class TestLaunchPassesContextTokens:
         ]
 
 
-class TestMiniMaxM4WindowReachesClaudeCode:
-    """MiniMax-M4's 1M window reaches the Claude Code child, not the 200k default.
+class TestOneMillionWindowReachesClaudeCode:
+    """MiniMax-M4's and DeepSeek-Flash's 1M windows reach the Claude Code child, not the 200k default.
 
     Unlike :class:`TestLaunchPassesContextTokens`, nothing in the resolution is
     faked: the real packaged overrides catalog decides the window, and the real
@@ -785,7 +785,7 @@ class TestMiniMaxM4WindowReachesClaudeCode:
     cannot stand in for the packaged file. A plain ``anthropic`` profile is
     not a row: that adapter ignores ``provider_config["base_url"]`` and always
     talks to api.anthropic.com (SYSTEM_DESIGN.md §10.1), so it cannot reach
-    MiniMax.
+    MiniMax or DeepSeek.
     """
 
     @pytest.fixture(autouse=True)
@@ -807,20 +807,21 @@ class TestMiniMaxM4WindowReachesClaudeCode:
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize(
-        ("provider", "provider_config"),
+        ("provider", "model", "provider_config"),
         [
-            ("custom_anthropic", {"base_url": "https://api.minimax.io/anthropic"}),
-            ("minimax_token", {}),
+            ("custom_anthropic", "MiniMax-M4", {"base_url": "https://api.minimax.io/anthropic"}),
+            ("minimax_token", "MiniMax-M4", {}),
+            ("custom_anthropic", "DeepSeek-Flash", {"base_url": "https://api.deepseek.com/anthropic"}),
         ],
     )
-    async def test_single_profile_child_sees_one_million(self, provider, provider_config):
+    async def test_single_profile_child_sees_one_million(self, provider, model, provider_config):
         """The spawned Claude Code child is told the model's real 1M window."""
         from kitty.cli.launcher import launch_async
 
         profile = Profile(
-            name="minimax-m4",
+            name="one-million",
             provider=provider,
-            model="MiniMax-M4",
+            model=model,
             auth_ref=str(uuid.uuid4()),
             provider_config=provider_config,
         )

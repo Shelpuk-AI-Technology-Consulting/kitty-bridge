@@ -46,7 +46,7 @@ resolver fell through to the 200k default; the launcher handed Claude Code
   `TestMiniMaxM4Profiles`, which resolves through validated `Profile`
   objects for each profile shape that can reach the model and for an
   all-M4 balancing pool.
-- `tests/test_launch_orchestrator.py`: `TestMiniMaxM4WindowReachesClaudeCode`
+- `tests/test_launch_orchestrator.py`: `TestOneMillionWindowReachesClaudeCode`
   runs `launch_async` with the real `ClaudeAdapter` and the real packaged
   catalog, and asserts the spawned child sees
   `CLAUDE_CODE_MAX_CONTEXT_TOKENS=1000000` for `custom_anthropic` and
