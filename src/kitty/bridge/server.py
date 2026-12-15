@@ -1784,6 +1784,43 @@ def _anthropic_sse_usage(line: bytes, usage: dict) -> bool:
     return False
 
 
+class _AnthropicSseUsageReader:
+    # pragma: no mutate block
+    """Accumulate usage counters from an Anthropic SSE stream fed in raw chunks.
+
+    The forwarding branches write upstream bytes to the client unchanged; this
+    reader sees the same bytes afterwards and keeps only the counters
+    ``_anthropic_sse_usage`` finds on complete lines, so chunk boundaries that
+    cut a line in two are harmless (issue #316). A newline-less run past
+    ``_SSE_MAX_LINE_BYTES`` is dropped and reading resumes at the next line
+    boundary: only local attribution degrades, never the forwarded stream.
+
+    Attributes:
+        usage: The counters read so far, under the keys ``_log_usage`` reads.
+        seen: True once any line carried a usage block.
+    """
+
+    def __init__(self) -> None:
+        self._buffer = b""
+        self.usage: dict = {}
+        self.seen = False
+
+    def feed(self, data: bytes) -> None:
+        """Read the complete lines ``data`` finishes for their usage counters.
+
+        Args:
+            data: The next raw bytes of the stream, exactly as forwarded.
+        """
+        self._buffer += data
+        if len(self._buffer) > _SSE_MAX_LINE_BYTES:
+            logger.warning("Messages SSE line exceeded the cap; dropping the buffered line for usage accounting")
+            self._buffer = b""
+        while b"\n" in self._buffer:
+            line, _, self._buffer = self._buffer.partition(b"\n")
+            if _anthropic_sse_usage(line, self.usage):
+                self.seen = True
+
+
 def _token_count(value: object) -> int:
     # pragma: no mutate block
     """Return an upstream token count as an int, treating anything else as zero.
@@ -6165,7 +6202,13 @@ class BridgeServer:
             else:
                 result = translator.translate_response(cc_response, context=self._empty_response_context())
             self._audit_response_tool_use(result, collect_tool_schemas(body))
-            self._log_usage(cc_response.get("usage"))
+            # A native Messages reply names its counters input_tokens/output_tokens,
+            # which _log_usage would read as zeros (issue #316); a CC-shaped reply
+            # (translated, or KBR-237's fallback) already uses the names it reads.
+            if cc_response.get("type") == "message":
+                self._log_usage(_anthropic_usage_for_attribution(cc_response.get("usage")))
+            else:
+                self._log_usage(cc_response.get("usage"))
             if self._backends and self._current_backend_idx >= 0:
                 self._mark_backend_healthy(self._current_backend_idx)
             return web.json_response(result)
@@ -7810,6 +7853,11 @@ class BridgeServer:
                                     on_anomaly=self._record_malformed_tool_use,
                                 )
                                 hold = PreambleHold()
+                                # Issue #316: the usage blocks ride on the forwarded
+                                # message_start/message_delta events. Read them from the
+                                # released bytes only, so a discarded empty attempt bills
+                                # nothing; the bytes written are unchanged.
+                                usage_reader = _AnthropicSseUsageReader()
                                 try:
                                     async for chunk_bytes in upstream.content:
                                         released = hold.feed(chunk_bytes)
@@ -7817,6 +7865,7 @@ class BridgeServer:
                                             s = await _ensure_prepared()
                                             await _write_client(s, released)
                                             auditor.feed(released)
+                                            usage_reader.feed(released)
                                         elif sr is None:
                                             # An abandoned request must not keep a thinking phase billing.
                                             _raise_if_client_gone()
@@ -7838,7 +7887,8 @@ class BridgeServer:
                                 if hold.released:
                                     # Count the turn in /stats as the translated branch does; a
                                     # discarded empty attempt is not a completion (KBR-227).
-                                    self._log_usage(None)
+                                    # The counters are the upstream's own (issue #316).
+                                    self._log_usage(usage_reader.usage)
                                     stream_ok = True
                                     break
 

@@ -278,8 +278,9 @@ async def test_the_tool_use_auditor_reads_the_forwarded_stream(provider_factory,
 async def test_a_forwarded_stream_is_counted_as_a_completion(provider_factory, model):
     """R6 — ``GET /stats`` still counts the turn, as the translated branch did before forwarding.
 
-    The forwarded stream carries Anthropic usage keys, which ``_log_usage`` does
-    not read, so the claim is the completion count and nothing about tokens.
+    The claim here is the completion count; the token counters read from the
+    forwarded usage blocks are pinned in ``test_messages_wire_usage_attribution.py``
+    (issue #316).
 
     Args:
         provider_factory: Builds an Anthropic-wire adapter that is not native passthrough.

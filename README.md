@@ -548,7 +548,8 @@ produced the response. The other endpoints send headers before the first upstrea
 over before any content can name a backend that produced nothing. `/stats` is authoritative for the session.
 
 **Live.** `GET /stats` returns JSON for the running bridge: per-backend request counts, the real models served with
-their token totals, how many times a request switched backend (`failovers`), and whether the pool was ever exhausted
+their token totals (on Anthropic Messages backends, the input total is the upstream's `input_tokens`, which excludes
+cached input), how many times a request switched backend (`failovers`), and whether the pool was ever exhausted
 (`all_backends_unhealthy`). Like `/healthz`, it is readable without credentials unless a keys file is configured — and
 `kitty claude` deliberately runs without one.
 
