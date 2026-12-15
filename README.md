@@ -169,7 +169,8 @@ Claude subscription relay below, which never rewrites the model), and OpenAI rot
 The wizards now suggest `gpt-6-sol`; pressing Enter at the model prompt accepts it. Current ids at
 the time of writing: `gpt-6-sol`, `gpt-6-luna` and the newer `gpt-6.1-sol` from the GPT-6 generation, `gpt-6.2-sol` and
 `gpt-6.2-astra` from GPT-6.2 (1,050,000-token window; Kitty 1.25.1 or newer, see
-[the empty 400](#api-error-400-openai-subscription-error-400-with-nothing-after-the-colon)), plus the
+[the empty 400](#api-error-400-openai-subscription-error-400-with-nothing-after-the-colon); a window catalog synced
+before the upgrade can keep the old 200,000 default for up to a day, until its next daily refresh), plus the
 still-served GPT-5.6 generation `gpt-5.6-terra` (mid-tier — OpenAI's ["balance of capability, speed, and cost for
 everyday work"](https://help.openai.com/en/articles/20001354-gpt-6-and-other-models-in-chatgpt)) and `gpt-5.6-luna`
 (lightest), each tier with a `-pro` variant on Pro subscriptions, and the

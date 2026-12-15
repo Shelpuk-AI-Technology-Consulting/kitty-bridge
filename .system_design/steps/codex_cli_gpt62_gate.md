@@ -7,8 +7,9 @@ depends_on: []
 
 Bumps `CODEX_CLI_VERSION` (`src/kitty/codex_identity.py`) from `0.154.0` to
 `0.171.0`, raises the floor in `TestTheIdentityMeetsOpenAisClientGates` from
-`(0, 153, 0)` to `(0, 166, 0)`, and pins `gpt-6.2-sol` at 1,050,000 tokens in
-the overrides catalog. Design of record: `SYSTEM_DESIGN.md` §15 (identity) and
+`(0, 153, 0)` to `(0, 166, 0)`, and pins the GPT-6.2 ids (`gpt-6.2-sol`,
+`gpt-6.2-astra` and their `-pro` variants) at 1,050,000 tokens in the overrides
+catalog. Design of record: `SYSTEM_DESIGN.md` §15 (identity) and
 §17 (context windows).
 
 ## Why
@@ -29,15 +30,20 @@ The same log showed `No context window found for openai_subscription/gpt-6.2-sol
 assuming 200000 tokens`: the model is not yet in the OpenRouter metadata
 snapshot. Third-party listings of `openai/gpt-6.2-sol` (pi.dev, Maxim's Bifrost
 model library, TypingMind) give 1,050,000, the figure the snapshot already
-holds for `openai/gpt-6-sol` and `openai/gpt-6.1-sol`.
+holds for `openai/gpt-6-sol` and `openai/gpt-6.1-sol`. OpenAI's model page gives
+the same window for GPT-6.2 Astra. The `-pro` variants follow the family
+pattern: every GPT-6 `-pro` row in the snapshot matches its base id at
+1,050,000. No per-id source confirms them yet, so they take the lower figure
+(§17.3 D2).
 
 ## Tests (written first, seen failing)
 
 - `tests/test_upstream_identity_consistency.py`: the floor is now
   `_KNOWN_CLIENT_GATE = (0, 166, 0)`; red at `0.154.0`, green at `0.171.0`.
-- `tests/test_model_context_packaged_catalog.py`: `gpt-6.2-sol` joins
-  `EXPECTED_CATALOG`, plus the `openai/gpt-6.2-sol` suffix row and
-  `TestGpt62SolSubscriptionProfile` (a validated `openai_subscription` profile).
+- `tests/test_model_context_packaged_catalog.py`: the four GPT-6.2 ids join
+  `EXPECTED_CATALOG`, each with an `openai/`-prefixed suffix row, a priority
+  row and a case in `TestGpt62SubscriptionProfile` (a validated
+  `openai_subscription` profile).
 
 ## Validation and rollout
 

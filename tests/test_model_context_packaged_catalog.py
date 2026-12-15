@@ -80,10 +80,16 @@ Verified sources (2026-08, via Kindly Web Search):
   (developers.openai.com, "GPT-6.2 Astra") gives a 1,050,000-token context
   window, the figure the metadata table holds for ``openai/gpt-6-astra``.
   Pinned with ``gpt-6.2-sol`` because the same Codex client gate (>= 0.166.0)
-  opened both, and it is just as absent from model_metadata.json. The
-  ``-pro`` spellings are not pinned: no source confirms a ``gpt-6.2-sol-pro``
-  id at all, and the one listing found for ``gpt-6.2-astra-pro`` disagrees
-  with the family's figure.
+  opened both, and it is just as absent from model_metadata.json.
+- ``gpt-6.2-sol-pro`` and ``gpt-6.2-astra-pro`` (pinned 2026-12-15 from the
+  family pattern, not a per-id listing): every GPT-6 ``-pro`` row in
+  model_metadata.json (``openai/gpt-6-sol-pro``, ``openai/gpt-6.1-sol-pro``,
+  ``openai/gpt-6-astra-pro``, ``openai/gpt-6-luna-pro``) holds 1,050,000, the
+  same as its base id, and the README documents a ``-pro`` variant per tier on
+  Pro subscriptions. No source lists ``gpt-6.2-sol-pro`` yet; the one listing
+  found for GPT-6.2 Astra Pro gives 1.1M. Following D2, the pin takes the
+  lower figure: if a ``-pro`` window turns out larger, the cost is compacting
+  a little early, while without the pin it is compacting at 200k.
 """
 
 from __future__ import annotations
@@ -112,6 +118,8 @@ EXPECTED_CATALOG: dict[str, int] = {
     "deepseek-flash": 1_000_000,
     "gpt-6.2-sol": 1_050_000,
     "gpt-6.2-astra": 1_050_000,
+    "gpt-6.2-sol-pro": 1_050_000,
+    "gpt-6.2-astra-pro": 1_050_000,
 }
 
 # The catalog is provider-agnostic: every cloud-native key resolves under any
@@ -212,6 +220,8 @@ class TestPackagedCatalogSuffixSpelling:
             ("deepseek/DeepSeek-Flash", 1_000_000),
             ("openai/gpt-6.2-sol", 1_050_000),
             ("openai/gpt-6.2-astra", 1_050_000),
+            ("openai/gpt-6.2-sol-pro", 1_050_000),
+            ("openai/gpt-6.2-astra-pro", 1_050_000),
         ],
     )
     def test_vendor_prefixed_model_matches_catalog(self, model, expected):
@@ -325,10 +335,10 @@ class TestDeepSeekFlashProfiles:
         assert get_balancing_min_context_tokens(backends) == 1_000_000
 
 
-class TestGpt62SolSubscriptionProfile:
+class TestGpt62SubscriptionProfile:
     """A ChatGPT-subscription profile naming a GPT-6.2 model gets its 1,050,000 window."""
 
-    @pytest.mark.parametrize("model", ["gpt-6.2-sol", "gpt-6.2-astra"])
+    @pytest.mark.parametrize("model", ["gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.2-sol-pro", "gpt-6.2-astra-pro"])
     def test_openai_subscription_profile_resolves_the_sibling_window(self, model):
         """Resolve the pin through a validated ``Profile`` rather than a bare lookup."""
         import uuid
@@ -350,12 +360,12 @@ class TestPackagedCatalogPriority:
     """The packaged catalog outranks provider_config and the default.
 
     ``qwen3.8-max``, the two MiniMax M3.1 Flash entries, ``MiniMax-M4``,
-    ``deepseek-flash``, ``gpt-6.2-sol`` and ``gpt-6.2-astra`` have no metadata
-    counterpart, so for those rows the shipped catalog alone already
-    distinguishes catalog-over-metadata: without the pins their spellings
-    resolve the 200k default, since the metadata table cannot answer them at
-    all. The other pinned rows still coincide with their metadata value, so
-    precedence for a coincident row stays pinned with synthetic data
+    ``deepseek-flash`` and the four GPT-6.2 ids have no metadata counterpart, so
+    for those rows the shipped catalog alone already distinguishes
+    catalog-over-metadata: without the pins their spellings resolve the 200k
+    default, since the metadata table cannot answer them at all. The other
+    pinned rows still coincide with their metadata value, so precedence for a
+    coincident row stays pinned with synthetic data
     in ``test_model_context.py``
     (``TestLocalOverrides.test_override_beats_metadata_exact_and_suffix``).
     """
