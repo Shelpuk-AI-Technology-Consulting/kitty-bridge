@@ -2379,10 +2379,10 @@ identity once logged in.
 
 | Component | Module | Responsibility |
 |---|---|---|
-| `CODEX_CLI_VERSION` (`kitty.codex_identity`) | **existing, re-pointed** | The single literal for the impersonated CLI version — `"0.154.0"` as of v1.18.0. Every version field kitty sends OpenAI derives from it. |
+| `CODEX_CLI_VERSION` (`kitty.codex_identity`) | **existing, re-pointed** | The single literal for the impersonated CLI version — `"0.171.0"` as of v1.25.1 (`"0.154.0"` from v1.18.0). Every version field kitty sends OpenAI derives from it. |
 | `build_codex_user_agent` (`kitty.codex_identity`) | **existing** | Builds `codex_cli_rs/{version} ({os} {release}; {machine})` from the constant. Also consumed by the OAuth token leg's `token_request_headers` (`kitty.auth.oauth_session`) — a bump moves that identity too, beyond this section's logged-in-request scope. |
 | `OpenAISubscriptionAdapter._build_codex_headers` (`kitty.providers.openai_subscription`) | **existing** | Sends `version: CODEX_CLI_VERSION` on every Codex-backend request; the UA rides alongside it. |
-| `TestTheIdentityMeetsOpenAisClientGates` (`tests/test_upstream_identity_consistency.py`) | **new** | The tripwire: asserts the parsed constant stays ≥ the lowest known client gate (`(0, 153, 0)`, Astra's), with the bump instructions carried in the assertion message. |
+| `TestTheIdentityMeetsOpenAisClientGates` (`tests/test_upstream_identity_consistency.py`) | **new** | The tripwire: asserts the parsed constant stays ≥ the known client gate (`(0, 166, 0)`, GPT-6.2's, since v1.25.1; `(0, 153, 0)`, Astra's, before), with the bump instructions carried in the assertion message. |
 
 ### 15.2 Decisions, and why
 
@@ -2415,6 +2415,15 @@ identity once logged in.
   adopted: only a version validated against the real backend ships, not
   merely the newest release — the same question the next gate raise will
   face.
+- **Why 0.171.0 (v1.25.1).** The second gate raise, discovered the way
+  §15.4 predicts: a user's `gpt-6.2-sol` profile got HTTP 400 with the body
+  `{"error": {"message": ""}}` on every request while kitty claimed
+  `0.154.0`. GPT-6.2 Sol and Astra require Codex CLI ≥ 0.166.0 (OpenAI Help
+  Center, as quoted by a secondary source); 0.171.0 (2026-11-20) is the
+  release that added both to Codex's own model catalog, so it is the lowest
+  real release known to request them. The same rule applies: CI cannot
+  reach the backend, so the project owner runs the failing `gpt-6.2-sol`
+  profile against the change before it ships.
 
 ### 15.3 Verification
 
@@ -2428,7 +2437,8 @@ identity once logged in.
   pin.
 - L1 tripwire: the floor guard (§15.1), watched red at `0.128.0` and
   green at `0.154.0` — a development-time observation recorded in the
-  KBR-318 ticket, not a committed artifact.
+  KBR-318 ticket, not a committed artifact. Raised in v1.25.1: watched red
+  at `0.154.0` against the `(0, 166, 0)` floor and green at `0.171.0`.
 
 ### 15.4 Known limits (recorded, not fixed here)
 

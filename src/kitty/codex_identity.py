@@ -38,10 +38,12 @@ __all__ = ["CODEX_CLI_VERSION", "build_codex_user_agent"]
 #: this at build time -- it is edited here when the impersonated version moves.
 #:
 #: Keep it at or above OpenAI's model client gates: the backend rejects
-#: requests for version-gated models (GPT-6 Astra requires >= 0.153.0) from
-#: older-identity clients with HTTP 400 and an empty body (KBR-318).
-#: ``tests/test_upstream_identity_consistency.py`` guards the floor.
-CODEX_CLI_VERSION = "0.154.0"
+#: requests for version-gated models from older-identity clients with HTTP 400
+#: and an empty body (KBR-318). GPT-6 Astra requires >= 0.153.0, GPT-6.2 Sol
+#: and Astra >= 0.166.0; 0.171.0 is the release that added GPT-6.2 to Codex's
+#: own model catalog. ``tests/test_upstream_identity_consistency.py`` guards
+#: the floor.
+CODEX_CLI_VERSION = "0.171.0"
 
 
 def build_codex_user_agent() -> str:

@@ -1926,25 +1926,34 @@ class TestTheIdentityMeetsOpenAisClientGates:
     user-facing failure traced back here, and the deliberate response is
     bumping ``CODEX_CLI_VERSION`` in ``src/kitty/codex_identity.py`` and
     raising this floor with the new gate's provenance cited.
+
+    **Raised for GPT-6.2 (2026-12-15).** GPT-6.2 Sol and Astra require Codex
+    CLI ``>= 0.166.0`` (OpenAI Help Center, as quoted by Enjoy Agentic
+    Industries' "GPT-6.2 Astra and Sol are out in Codex", 2026-11); Codex CLI
+    0.171.0 (2026-11-20, ChatGPT & Codex changelog) added both to the model
+    catalog. Discovered exactly as described above: a user's ``gpt-6.2-sol``
+    profile got HTTP 400 with the body ``{"error": {"message": ""}}`` on every
+    request while kitty claimed ``0.154.0``.
     """
 
-    #: The lowest client version OpenAI is known to require for any
-    #: Codex-backend model (Astra's gate, KBR-318). Raise when OpenAI
+    #: The highest client gate OpenAI is known to set for a Codex-backend
+    #: model the subscription path serves: GPT-6.2's (``0.166.0``), which
+    #: supersedes GPT-6 Astra's ``0.153.0`` (KBR-318). Raise when OpenAI
     #: introduces a higher gate and cite the source in the docstring above.
-    _ASTRA_CLIENT_GATE = (0, 153, 0)
+    _KNOWN_CLIENT_GATE = (0, 166, 0)
 
-    def test_codex_cli_version_meets_openais_lowest_known_model_gate(self) -> None:
-        """The impersonated version stays at or above the lowest known gate."""
+    def test_codex_cli_version_meets_openais_known_model_gate(self) -> None:
+        """The impersonated version stays at or above the known gate."""
         parsed = tuple(int(part) for part in _CODEX_CLI_VERSION.split("."))
         assert len(parsed) == 3, (
             f"CODEX_CLI_VERSION {_CODEX_CLI_VERSION!r} must be a three-part "
             "semver-shaped string: the gate comparison and the User-Agent "
             "format both assume it"
         )
-        assert parsed >= self._ASTRA_CLIENT_GATE, (
+        assert parsed >= self._KNOWN_CLIENT_GATE, (
             f"CODEX_CLI_VERSION {_CODEX_CLI_VERSION!r} is below OpenAI's "
-            f"lowest known client gate {self._ASTRA_CLIENT_GATE} (GPT-6 "
-            "Astra requires Codex CLI >= 0.153.0): model requests gated to "
+            f"known client gate {self._KNOWN_CLIENT_GATE} (GPT-6.2 Sol and "
+            "Astra require Codex CLI >= 0.166.0): model requests gated to "
             "newer clients will be rejected with HTTP 400. Bump the "
             "constant in src/kitty/codex_identity.py."
         )

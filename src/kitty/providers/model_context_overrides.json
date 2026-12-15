@@ -8,5 +8,6 @@
   "glm-5.3-flash": 1048576,
   "glm-5.2": 1048576,
   "deepseek-v4-flash": 1048576,
-  "deepseek-flash": 1000000
+  "deepseek-flash": 1000000,
+  "gpt-6.2-sol": 1050000
 }
