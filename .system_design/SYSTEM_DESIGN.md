@@ -2382,7 +2382,7 @@ identity once logged in.
 | `CODEX_CLI_VERSION` (`kitty.codex_identity`) | **existing, re-pointed** | The single literal for the impersonated CLI version — `"0.171.0"` as of v1.25.1 (`"0.154.0"` from v1.18.0). Every version field kitty sends OpenAI derives from it. |
 | `build_codex_user_agent` (`kitty.codex_identity`) | **existing** | Builds `codex_cli_rs/{version} ({os} {release}; {machine})` from the constant. Also consumed by the OAuth token leg's `token_request_headers` (`kitty.auth.oauth_session`) — a bump moves that identity too, beyond this section's logged-in-request scope. |
 | `OpenAISubscriptionAdapter._build_codex_headers` (`kitty.providers.openai_subscription`) | **existing** | Sends `version: CODEX_CLI_VERSION` on every Codex-backend request; the UA rides alongside it. |
-| `TestTheIdentityMeetsOpenAisClientGates` (`tests/test_upstream_identity_consistency.py`) | **new** | The tripwire: asserts the parsed constant stays ≥ the known client gate (`(0, 166, 0)`, GPT-6.2's, since v1.25.1; `(0, 153, 0)`, Astra's, before), with the bump instructions carried in the assertion message. |
+| `TestTheIdentityMeetsOpenAisClientGates` (`tests/test_upstream_identity_consistency.py`) | **existing, floor raised** | The tripwire: asserts the parsed constant stays ≥ the known client gate (`(0, 166, 0)`, GPT-6.2's, since v1.25.1; `(0, 153, 0)`, Astra's, before), with the bump instructions carried in the assertion message. |
 
 ### 15.2 Decisions, and why
 
@@ -2423,7 +2423,10 @@ identity once logged in.
   release that added both to Codex's own model catalog, so it is the lowest
   real release known to request them. The same rule applies: CI cannot
   reach the backend, so the project owner runs the failing `gpt-6.2-sol`
-  profile against the change before it ships.
+  profile against the change before it ships. Validated 2026-12-15: the
+  owner's `gpt-6.2-sol` subscription profile, which had failed with the
+  empty-body 400 at `0.154.0`, answered in Claude Code on the PR branch at
+  `0.171.0`.
 
 ### 15.3 Verification
 
@@ -2446,10 +2449,15 @@ identity once logged in.
   consequence of the no-live-probing rule, accepted deliberately: the
   discovery channel is a user-facing 400 with an empty body, and the
   response is the bump-and-raise-floor procedure from §15.2.
-- **The gate value's provenance is community documentation**, not an
-  official API reference ("Codex && Work GPT-6-ASTRA…" ChatGPT community
-  thread; confirmed empirically). It is cited in the tripwire's
-  docstring so the next maintainer can re-verify before trusting it.
+- **The gate values' provenance is secondhand**, not an official API
+  reference, and differs per gate. GPT-6 Astra's `0.153.0` comes from
+  community documentation ("Codex && Work GPT-6-ASTRA…" ChatGPT community
+  thread) and was confirmed empirically against the floor. GPT-6.2's
+  `0.166.0`, the gate that sets the floor since v1.25.1, is the OpenAI Help
+  Center as quoted by a secondary source; what was confirmed empirically is
+  only that `0.171.0` clears it (§15.2), not the exact gate figure. Both are
+  cited in the tripwire's docstring so the next maintainer can re-verify
+  before trusting them.
 - **Gate raises are expected to recur.** Recorded so a future reader does
   not mistake the recurrence for a defect in the design: the constant is
   a deliberate, periodically-bumped value, not a set-and-forget one.

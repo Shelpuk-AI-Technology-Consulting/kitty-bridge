@@ -1917,7 +1917,7 @@ class TestTheIdentityMeetsOpenAisClientGates:
     red CI run.
 
     **What this guard is, precisely.** A floor, not an early-warning
-    system: it fails when the constant drops below the lowest known gate
+    system: it fails when the constant drops below the highest known gate
     (a regression or a careless edit), and its assertion message carries
     the bump instructions. It cannot detect a *new* gate raise — both
     sides of the comparison are literals in this repository, and live

@@ -43,6 +43,8 @@ holds for `openai/gpt-6-sol` and `openai/gpt-6.1-sol`.
 
 CI cannot reach the Codex backend (live probing is banned in `tests/`), so the
 project owner runs the failing `gpt-6.2-sol` profile against the change before
-merge, as §15.2 requires. Ships in 1.25.1. The catalog pin also reaches clients
+merge, as §15.2 requires. Done 2026-12-15: the owner's `gpt-6.2-sol`
+profile, which had failed with the empty-body 400, answered in Claude Code on
+the PR branch. Ships in 1.25.1. The catalog pin also reaches clients
 with a synced overrides cache within 24 h of the merge. The version bump needs
 the release.
