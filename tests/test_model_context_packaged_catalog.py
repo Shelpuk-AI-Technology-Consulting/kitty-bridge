@@ -69,6 +69,28 @@ Verified sources (2026-08, via Kindly Web Search):
   ``deepseek-v4-pro``, which resolves 1,048,576 through the metadata table);
   the spelling exists only as OpenRouter's ``~deepseek/deepseek-pro-latest``
   alias and is not pinned.
+- ``gpt-6.2-sol`` (verified 2026-12-15): third-party listings of OpenRouter's
+  ``openai/gpt-6.2-sol`` (pi.dev, Maxim's Bifrost model library, TypingMind)
+  give a 1,050,000-token window, the figure the metadata table already holds
+  for its siblings ``openai/gpt-6-sol`` and ``openai/gpt-6.1-sol``. Absent
+  from model_metadata.json when pinned, so an ``openai_subscription`` profile
+  naming it fell back to DEFAULT_CONTEXT_TOKENS (200k). The pin keeps the
+  window stable once the weekly metadata refresh picks the model up.
+- ``gpt-6.2-astra`` (verified 2026-12-15): OpenAI's own model page
+  (developers.openai.com, "GPT-6.2 Astra") gives a 1,050,000-token context
+  window, the figure the metadata table holds for ``openai/gpt-6-astra``.
+  Pinned with ``gpt-6.2-sol`` because the same Codex client gate (>= 0.166.0)
+  opened both, and it is just as absent from model_metadata.json.
+- ``gpt-6.2-sol-pro`` and ``gpt-6.2-astra-pro`` (pinned 2026-12-15 from the
+  family pattern, not a per-id listing): every GPT-6 ``-pro`` row in
+  model_metadata.json (``openai/gpt-6-sol-pro``, ``openai/gpt-6.1-sol-pro``,
+  ``openai/gpt-6-astra-pro``, ``openai/gpt-6-luna-pro``) holds 1,050,000, the
+  same as its base id, and the README documents a ``-pro`` variant per tier on
+  Pro subscriptions. No source lists ``gpt-6.2-sol-pro`` yet; the one listing
+  found for GPT-6.2 Astra Pro gives 1.1M. Per SYSTEM_DESIGN §17.3 D5 (the
+  recorded exception to D2), the pin takes the family's figure, the lower one:
+  if a ``-pro`` window turns out larger, the cost is compacting a little
+  early, while without the pin it is compacting at 200k.
 """
 
 from __future__ import annotations
@@ -95,6 +117,10 @@ EXPECTED_CATALOG: dict[str, int] = {
     "glm-5.2": 1_048_576,
     "deepseek-v4-flash": 1_048_576,
     "deepseek-flash": 1_000_000,
+    "gpt-6.2-sol": 1_050_000,
+    "gpt-6.2-astra": 1_050_000,
+    "gpt-6.2-sol-pro": 1_050_000,
+    "gpt-6.2-astra-pro": 1_050_000,
 }
 
 # The catalog is provider-agnostic: every cloud-native key resolves under any
@@ -193,6 +219,10 @@ class TestPackagedCatalogSuffixSpelling:
             ("z-ai/glm-5.2", 1_048_576),
             ("deepseek/deepseek-v4-flash", 1_048_576),
             ("deepseek/DeepSeek-Flash", 1_000_000),
+            ("openai/gpt-6.2-sol", 1_050_000),
+            ("openai/gpt-6.2-astra", 1_050_000),
+            ("openai/gpt-6.2-sol-pro", 1_050_000),
+            ("openai/gpt-6.2-astra-pro", 1_050_000),
         ],
     )
     def test_vendor_prefixed_model_matches_catalog(self, model, expected):
@@ -306,15 +336,37 @@ class TestDeepSeekFlashProfiles:
         assert get_balancing_min_context_tokens(backends) == 1_000_000
 
 
+class TestGpt62SubscriptionProfile:
+    """A ChatGPT-subscription profile naming a GPT-6.2 model gets its 1,050,000 window."""
+
+    @pytest.mark.parametrize("model", ["gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.2-sol-pro", "gpt-6.2-astra-pro"])
+    def test_openai_subscription_profile_resolves_the_sibling_window(self, model):
+        """Resolve the pin through a validated ``Profile`` rather than a bare lookup."""
+        import uuid
+
+        from kitty.profiles.schema import Profile
+        from kitty.providers.model_context import get_model_context_tokens
+
+        profile = Profile(
+            name="gpt-6-2",
+            provider="openai_subscription",
+            model=model,
+            auth_ref=str(uuid.uuid4()),
+        )
+
+        assert get_model_context_tokens(profile.provider, profile.model, profile.provider_config) == 1_050_000
+
+
 class TestPackagedCatalogPriority:
     """The packaged catalog outranks provider_config and the default.
 
-    ``qwen3.8-max``, the two MiniMax M3.1 Flash entries, ``MiniMax-M4`` and
-    ``deepseek-flash`` have no metadata counterpart, so for those rows the shipped catalog alone
-    already distinguishes catalog-over-metadata: without the pins their
-    spellings resolve the 200k default, since the metadata table cannot answer
-    them at all. The other pinned rows still coincide with their metadata
-    value, so precedence for a coincident row stays pinned with synthetic data
+    ``qwen3.8-max``, the two MiniMax M3.1 Flash entries, ``MiniMax-M4``,
+    ``deepseek-flash`` and the four GPT-6.2 ids have no metadata counterpart, so
+    for those rows the shipped catalog alone already distinguishes
+    catalog-over-metadata: without the pins their spellings resolve the 200k
+    default, since the metadata table cannot answer them at all. The other
+    pinned rows still coincide with their metadata value, so precedence for a
+    coincident row stays pinned with synthetic data
     in ``test_model_context.py``
     (``TestLocalOverrides.test_override_beats_metadata_exact_and_suffix``).
     """

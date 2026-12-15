@@ -167,7 +167,10 @@ The Model value is sent to OpenAI's subscription backend (Kitty strips a `vendor
 Claude subscription relay below, which never rewrites the model), and OpenAI rotates that list independently of Kitty releases
 — `gpt-5.3-codex` (the wizards' earlier suggested default), `gpt-5.4` and `gpt-5.5` have all retired from it.
 The wizards now suggest `gpt-6-sol`; pressing Enter at the model prompt accepts it. Current ids at
-the time of writing: `gpt-6-sol`, `gpt-6-luna` and the newer `gpt-6.1-sol` from the GPT-6 generation, plus the
+the time of writing: `gpt-6-sol`, `gpt-6-luna` and the newer `gpt-6.1-sol` from the GPT-6 generation, `gpt-6.2-sol` and
+`gpt-6.2-astra` from GPT-6.2 (1,050,000-token window; Kitty 1.25.1 or newer, see
+[the empty 400](#api-error-400-openai-subscription-error-400-with-nothing-after-the-colon); a window catalog synced
+before the upgrade can keep the old 200,000 default for up to a day, until its next daily refresh), plus the
 still-served GPT-5.6 generation `gpt-5.6-terra` (mid-tier — OpenAI's ["balance of capability, speed, and cost for
 everyday work"](https://help.openai.com/en/articles/20001354-gpt-6-and-other-models-in-chatgpt)) and `gpt-5.6-luna`
 (lightest), each tier with a `-pro` variant on Pro subscriptions, and the
@@ -869,6 +872,20 @@ Your API key has expired or been revoked. Run setup again:
 ```bash
 kitty setup
 ```
+
+### "API Error: 400 OpenAI subscription error 400:" with nothing after the colon
+
+On a ChatGPT-subscription profile, an HTTP 400 with an empty message usually means OpenAI refuses the model to the
+Codex CLI version Kitty presents itself as: newer models are gated behind newer Codex clients (GPT-6.2 needs Kitty
+1.25.1 or newer). Upgrade Kitty:
+
+```bash
+pip install --upgrade kitty-bridge
+```
+
+If the newest release still fails, `kitty --debug <profile> claude` records the upstream body in
+`~/.cache/kitty/bridge.log`; a `Custom-transport failure body: {"error": {"message": ""}}` line confirms the gate. In
+the meantime, pick an older model from the same family (for example `gpt-6-sol`), and please open an issue.
 
 ### "Prompt exceeds max length" (Z.AI error 1261)
 

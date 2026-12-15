@@ -2379,10 +2379,10 @@ identity once logged in.
 
 | Component | Module | Responsibility |
 |---|---|---|
-| `CODEX_CLI_VERSION` (`kitty.codex_identity`) | **existing, re-pointed** | The single literal for the impersonated CLI version — `"0.154.0"` as of v1.18.0. Every version field kitty sends OpenAI derives from it. |
+| `CODEX_CLI_VERSION` (`kitty.codex_identity`) | **existing, re-pointed** | The single literal for the impersonated CLI version — `"0.171.0"` as of v1.25.1 (`"0.154.0"` from v1.18.0). Every version field kitty sends OpenAI derives from it. |
 | `build_codex_user_agent` (`kitty.codex_identity`) | **existing** | Builds `codex_cli_rs/{version} ({os} {release}; {machine})` from the constant. Also consumed by the OAuth token leg's `token_request_headers` (`kitty.auth.oauth_session`) — a bump moves that identity too, beyond this section's logged-in-request scope. |
 | `OpenAISubscriptionAdapter._build_codex_headers` (`kitty.providers.openai_subscription`) | **existing** | Sends `version: CODEX_CLI_VERSION` on every Codex-backend request; the UA rides alongside it. |
-| `TestTheIdentityMeetsOpenAisClientGates` (`tests/test_upstream_identity_consistency.py`) | **new** | The tripwire: asserts the parsed constant stays ≥ the lowest known client gate (`(0, 153, 0)`, Astra's), with the bump instructions carried in the assertion message. |
+| `TestTheIdentityMeetsOpenAisClientGates` (`tests/test_upstream_identity_consistency.py`) | **existing, floor raised** | The tripwire: asserts the parsed constant stays ≥ the known client gate (`(0, 166, 0)`, GPT-6.2's, since v1.25.1; `(0, 153, 0)`, Astra's, before), with the bump instructions carried in the assertion message. |
 
 ### 15.2 Decisions, and why
 
@@ -2394,7 +2394,7 @@ identity once logged in.
   exactly once in `src/`, and header ⇄ constant ⇄ UA agreement tests
   assert both fields derive from the module (§15.3).
 - **The guard is a floor, not an early-warning system.** It fails when the
-  constant drops below the lowest *known* gate (a regression or a careless
+  constant drops below the highest *known* gate (a regression or a careless
   edit). It cannot detect a *new* gate raise: both sides of the comparison
   are literals in this repository, and live upstream probing is banned for
   `tests/`. A future gate raise is discovered the way this one was — a
@@ -2415,6 +2415,18 @@ identity once logged in.
   adopted: only a version validated against the real backend ships, not
   merely the newest release — the same question the next gate raise will
   face.
+- **Why 0.171.0 (v1.25.1).** The second gate raise, discovered the way
+  §15.4 predicts: a user's `gpt-6.2-sol` profile got HTTP 400 with the body
+  `{"error": {"message": ""}}` on every request while kitty claimed
+  `0.154.0`. GPT-6.2 Sol and Astra require Codex CLI ≥ 0.166.0 (OpenAI Help
+  Center, as quoted by a secondary source); 0.171.0 (2026-11-20) is the
+  release that added both to Codex's own model catalog, so it is the lowest
+  real release known to request them. The same rule applies: CI cannot
+  reach the backend, so the project owner runs the failing `gpt-6.2-sol`
+  profile against the change before it ships. Validated 2026-12-15: the
+  owner's `gpt-6.2-sol` subscription profile, which had failed with the
+  empty-body 400 at `0.154.0`, answered in Claude Code on the PR branch at
+  `0.171.0`.
 
 ### 15.3 Verification
 
@@ -2428,7 +2440,8 @@ identity once logged in.
   pin.
 - L1 tripwire: the floor guard (§15.1), watched red at `0.128.0` and
   green at `0.154.0` — a development-time observation recorded in the
-  KBR-318 ticket, not a committed artifact.
+  KBR-318 ticket, not a committed artifact. Raised in v1.25.1: watched red
+  at `0.154.0` against the `(0, 166, 0)` floor and green at `0.171.0`.
 
 ### 15.4 Known limits (recorded, not fixed here)
 
@@ -2436,10 +2449,15 @@ identity once logged in.
   consequence of the no-live-probing rule, accepted deliberately: the
   discovery channel is a user-facing 400 with an empty body, and the
   response is the bump-and-raise-floor procedure from §15.2.
-- **The gate value's provenance is community documentation**, not an
-  official API reference ("Codex && Work GPT-6-ASTRA…" ChatGPT community
-  thread; confirmed empirically). It is cited in the tripwire's
-  docstring so the next maintainer can re-verify before trusting it.
+- **The gate values' provenance is secondhand**, not an official API
+  reference, and differs per gate. GPT-6 Astra's `0.153.0` comes from
+  community documentation ("Codex && Work GPT-6-ASTRA…" ChatGPT community
+  thread) and was confirmed empirically against the floor. GPT-6.2's
+  `0.166.0`, the gate that sets the floor since v1.25.1, is the OpenAI Help
+  Center as quoted by a secondary source; what was confirmed empirically is
+  only that `0.171.0` clears it (§15.2), not the exact gate figure. Both are
+  cited in the tripwire's docstring so the next maintainer can re-verify
+  before trusting them.
 - **Gate raises are expected to recur.** Recorded so a future reader does
   not mistake the recurrence for a defect in the design: the constant is
   a deliberate, periodically-bumped value, not a set-and-forget one.
@@ -2876,6 +2894,7 @@ driving compaction and oversized-request handling) and the launcher's
 | D2  | Pin values follow the per-model verified upstream value, not a power-of-two convention                                                                                               | `MiniMax-M3` is pinned 1,048,576 because OpenRouter reports 1,048,576 for it; `MiniMax-M3.1-Flash` and its `:free` variant are pinned 1,000,000 because MiniMax's API overview and OpenRouter both report 1,000,000 for that model (verified 2026-10-21). Rounding either way would embed a wrong number.                                                                                                                                                                                                                                                                                                                                                                                                               |
 | D3  | The OpenRouter `:free` spelling gets its own pin key (`minimax-m3.1-flash:free`) instead of relying on the metadata table                                                            | OpenRouter serves M3.1 Flash only as `minimax/minimax-m3.1-flash:free`; the matcher's suffix rule is `/`-delimited and never crosses the `:free` suffix, and the packaged metadata snapshot predates the model, so without the key the OpenRouter path resolves the 200k default and compacts ~5× too early. A metadata refresh would sweep in dozens of unrelated entries behind an API key for one row of value; the owner chose the two-key pin (2026-10-21). Cost, accepted: until the snapshot is refreshed the `:free` pin is the only source for that spelling, so removing it must be accompanied by a refresh — the pinning test makes the pin's presence explicit either way.                                            |
 | D4  | Pins use the bare cloud-native id, not the OpenRouter `vendor/id` form                                                                                                               | The bare key resolves exact matches (Anthropic-dialect paths: custom endpoints, coding plans) and vendor-prefixed queries alike through the suffix rule, so one row serves every path that names the model natively; a prefixed key would serve only the one dialect. The `:free` suffix is part of OpenRouter's id, not a vendor prefix, so it cannot be stripped by the first-segment retry — it stays in the key.                                                                                                                                                                                                                                                                                                        |
+| D5  | A tier variant with no per-id listing takes its family's verified figure, the lowest where sources disagree — an exception to D2, recorded per entry | `gpt-6.2-sol-pro` and `gpt-6.2-astra-pro` (v1.25.1): no source lists the first, and the one listing for the second (1.1M) disagrees with the family. Every GPT-6 `-pro` row in the metadata snapshot matches its base id at 1,050,000, and the README documents a `-pro` per tier, so without a pin a Pro subscriber compacts at the 200k default. The family figure risks compacting slightly early; no pin guarantees compacting ~5× early. Scope: only an id whose base model has a verified pin and whose family shows the variant at the base figure. Each such entry says so in its `EXPECTED_CATALOG` source note, and a per-id listing, once found, replaces the inference. |
 
 ### 17.4 Verification
 
