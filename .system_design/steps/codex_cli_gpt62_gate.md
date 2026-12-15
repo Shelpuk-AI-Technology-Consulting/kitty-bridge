@@ -33,8 +33,8 @@ model library, TypingMind) give 1,050,000, the figure the snapshot already
 holds for `openai/gpt-6-sol` and `openai/gpt-6.1-sol`. OpenAI's model page gives
 the same window for GPT-6.2 Astra. The `-pro` variants follow the family
 pattern: every GPT-6 `-pro` row in the snapshot matches its base id at
-1,050,000. No per-id source confirms them yet, so they take the lower figure
-(§17.3 D2).
+1,050,000. No per-id source confirms them yet, so they take the family's
+figure, the lower one; §17.3 D5 records that exception to D2.
 
 ## Tests (written first, seen failing)
 

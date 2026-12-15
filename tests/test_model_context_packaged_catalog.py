@@ -87,9 +87,10 @@ Verified sources (2026-08, via Kindly Web Search):
   ``openai/gpt-6-astra-pro``, ``openai/gpt-6-luna-pro``) holds 1,050,000, the
   same as its base id, and the README documents a ``-pro`` variant per tier on
   Pro subscriptions. No source lists ``gpt-6.2-sol-pro`` yet; the one listing
-  found for GPT-6.2 Astra Pro gives 1.1M. Following D2, the pin takes the
-  lower figure: if a ``-pro`` window turns out larger, the cost is compacting
-  a little early, while without the pin it is compacting at 200k.
+  found for GPT-6.2 Astra Pro gives 1.1M. Per SYSTEM_DESIGN §17.3 D5 (the
+  recorded exception to D2), the pin takes the family's figure, the lower one:
+  if a ``-pro`` window turns out larger, the cost is compacting a little
+  early, while without the pin it is compacting at 200k.
 """
 
 from __future__ import annotations
