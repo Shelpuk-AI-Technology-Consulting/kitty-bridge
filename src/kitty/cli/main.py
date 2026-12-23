@@ -517,6 +517,15 @@ def _run_bridge(
 
     profile = backend  # type: ignore[assignment]
 
+    # Gate: reject profiles incompatible with bridge mode before credential lookup.
+    from kitty.profiles.eligibility import ProfileEligibilityError, require_launcher_eligible_profile
+
+    try:
+        require_launcher_eligible_profile(profile, None)  # type: ignore[arg-type]
+    except ProfileEligibilityError as exc:
+        print_error(str(exc))
+        sys.exit(1)
+
     # Resolve API key from credential store
     auth_ref = profile.auth_ref  # type: ignore[attr-defined, union-attr]
     resolved_key = cred_store.get(auth_ref)  # type: ignore[attr-defined, union-attr]
@@ -626,6 +635,11 @@ def _run_bridge_balancing(
     profile_store = _PS()
     resolver = ProfileResolver(profile_store)
     member_profiles = resolver.resolve_balancing(balancing.name)
+
+    # Include subscription members in bridge mode, exclude for other launchers.
+    from kitty.profiles.eligibility import filter_launcher_eligible_profiles
+
+    member_profiles = filter_launcher_eligible_profiles(member_profiles, None)
 
     # Build backends list: (provider, resolved_key, profile)
     backends = []

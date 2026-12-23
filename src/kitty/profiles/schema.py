@@ -28,6 +28,7 @@ _PROVIDER_TYPES = Literal[
     "openai_subscription",
     "openrouter",
     "anthropic",
+    "anthropic_subscription",
     "bedrock",
     "azure",
     "vertex",
@@ -46,6 +47,7 @@ PROVIDER_LIST: list[str] = list(typing.get_args(_PROVIDER_TYPES))
 
 PROVIDER_LABELS: dict[str, str] = {
     "anthropic": "Anthropic",
+    "anthropic_subscription": "Anthropic Claude.ai Subscription",
     "azure": "MS Azure",
     "bedrock": "AWS Bedrock",
     "byteplus": "BytePlus",
@@ -88,6 +90,7 @@ PROVIDER_SECTIONS: list[tuple[str, list[str]]] = [
     (
         "-- Coding Plans / Subscriptions --",
         [
+            "anthropic_subscription",
             "fireworks",
             "kimi",
             "minimax_token",

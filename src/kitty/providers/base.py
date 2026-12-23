@@ -28,6 +28,16 @@ class ProviderAdapter(ABC):
         }
     )
 
+    # Internal keys that may appear on individual message dicts and must be
+    # stripped before forwarding on the native-messages path.
+    _INTERNAL_MESSAGE_KEYS: frozenset[str] = frozenset(
+        {
+            "_thinking_blocks",
+            "_cache_control",
+            "_tool_call_cache_controls",
+        }
+    )
+
     @property
     @abstractmethod
     def provider_type(self) -> str:
@@ -194,6 +204,27 @@ class ProviderAdapter(ABC):
             List of raw byte chunks to forward to the downstream client.
         """
         return [raw_bytes]
+
+    def _strip_internal_message_keys(self, messages: list[dict]) -> list[dict]:
+        """Return a copy of ``messages`` with per-message internal keys removed.
+
+        Used by the native-messages passthrough path to scrub bridge-injected
+        metadata (e.g. cache-control annotations, thinking-block markers)
+        before the body is sent to the upstream API.
+
+        Args:
+            messages: List of message dicts, as they appear in the upstream
+                request body.
+
+        Returns:
+            A new list where every message is a fresh dict with
+            :attr:`_INTERNAL_MESSAGE_KEYS` removed.
+        """
+        result = []
+        for msg in messages:
+            stripped = {k: v for k, v in msg.items() if k not in self._INTERNAL_MESSAGE_KEYS}
+            result.append(stripped)
+        return result
 
     @abstractmethod
     def build_request(self, model: str, messages: list[dict], **kwargs: object) -> dict:
