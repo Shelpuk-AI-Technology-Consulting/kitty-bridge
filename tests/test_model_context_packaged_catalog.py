@@ -587,13 +587,18 @@ class TestProviderPrefixedProfileModels:
         that silently resolved the 200,000 default hid the Azure member's real
         128,000 and let the whole pool over-send.
         """
-        from kitty.providers.model_context import get_balancing_min_context_tokens
+        from kitty.providers.model_context import DEFAULT_CONTEXT_TOKENS, get_balancing_min_context_tokens
 
         backends = [
             ("azure", "azure/gpt-4o", None),
             ("opencode_go", "opencode/minimax-m2.5", None),
         ]
-        assert get_balancing_min_context_tokens(backends) == _metadata_window("openai/gpt-4o")
+        # Both members' windows are read from the catalog, so a refresh that
+        # moves either one (2026-12: MiniMax M2.5 fell below GPT-4o) cannot turn
+        # this red; the point is that neither member hides behind the default.
+        expected = min(_metadata_window("openai/gpt-4o"), _metadata_window("minimax/minimax-m2.5"))
+        assert get_balancing_min_context_tokens(backends) == expected
+        assert expected < DEFAULT_CONTEXT_TOKENS
 
 
 class TestNormalizeModelNameIsNotTheRightTransform:
@@ -621,8 +626,9 @@ class TestNormalizeModelNameIsNotTheRightTransform:
         """Prepending ``google/`` would miss the exact id and the suffix rule."""
         from kitty.providers.model_context import DEFAULT_CONTEXT_TOKENS, get_model_context_tokens
 
-        resolved = get_model_context_tokens("vertex", "gemini-2.5-pro", None)
-        assert resolved == _metadata_window("google/gemini-2.5-pro")
+        # ``gemini-2.5-pro`` until the 2026-12 refresh dropped it from the table.
+        resolved = get_model_context_tokens("vertex", "gemini-3.5-flash", None)
+        assert resolved == _metadata_window("google/gemini-3.5-flash")
         assert resolved != DEFAULT_CONTEXT_TOKENS
 
 

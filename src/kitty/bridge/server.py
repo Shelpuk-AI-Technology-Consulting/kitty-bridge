@@ -6886,8 +6886,9 @@ class BridgeServer:
                     # resync at the next line boundary. Only local usage
                     # attribution degrades; forwarded bytes are untouched.
                     sse_buffer += chunk_bytes
-                    # Complete lines are read first, so the cap only ever
-                    # drops a newline-less remainder (review of #322).
+                    if len(sse_buffer) > _SSE_MAX_LINE_BYTES:
+                        logger.warning("Subscription relay SSE line exceeded the cap; dropping the buffered line")
+                        sse_buffer = b""
                     while b"\n" in sse_buffer:
                         line, _, sse_buffer = sse_buffer.partition(b"\n")
                         if _anthropic_sse_usage(line, stream_usage):
@@ -6896,9 +6897,6 @@ class BridgeServer:
                             signature = _anthropic_sse_signature(line)
                             if signature:
                                 self._relay_issued_signatures.add(signature)
-                    if len(sse_buffer) > _SSE_MAX_LINE_BYTES:
-                        logger.warning("Subscription relay SSE line exceeded the cap; dropping the buffered line")
-                        sse_buffer = b""
             except ClientDisconnectedError:
                 return sr
             except Exception as exc:

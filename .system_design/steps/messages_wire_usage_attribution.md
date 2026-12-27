@@ -47,8 +47,10 @@ Landed after the merge, from the review of #322:
 
 - **Drain before capping.** Complete lines are read before the line cap is
   applied, so one over-cap block (a `PreambleHold` release at its 10 MiB cap)
-  keeps the usage on its terminated lines. The subscription relay's identical
-  block is reordered the same way.
+  keeps the usage on its terminated lines. The subscription relay's similar
+  block is left as it is: it reads `upstream.content` chunk by chunk, with no
+  hold to hand it a 10 MiB block, and
+  `TestSubscriptionStreamLineCap` pins its cap-first warning.
 - **Deeply nested lines.** `_anthropic_sse_usage` also catches
   `RecursionError`, so a hostile or buggy `data:` line cannot end a healthy
   stream.
