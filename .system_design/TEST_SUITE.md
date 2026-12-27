@@ -6351,6 +6351,10 @@ change traded, recorded here because each is a behaviour the translated branch h
   counted none. Tokens stay 0 on every Messages-wire route: `_log_usage` reads Chat Completions usage keys.
   Under `--logging` this writes a zero-token usage-log line per turn. When the preamble hold lands, the
   count belongs **inside** its release test: a discarded empty attempt is not a completion.
+  *(Resolved 2026-12-15, issue #316: the forwarding branch reads the released bytes' `message_start` and
+  `message_delta` usage blocks, so `models_served` gets real input/output tokens on every Messages-wire
+  route, and a native non-streaming reply's Anthropic-named block is mapped instead of read as zeros.
+  Pinned in `tests/bridge/test_messages_wire_usage_attribution.py`.)*
 - **Claude Code now receives signed thinking blocks**, and the request side still strips signatures, so
   with thinking on a signature-validating upstream rejects turn 2 and a balancing pool classifies that 400
   as `hard`. Not a regression — turn 1 used to be empty — and **KBR-228**'s to fix.
