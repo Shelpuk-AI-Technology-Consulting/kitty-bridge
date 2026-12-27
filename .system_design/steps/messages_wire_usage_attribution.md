@@ -55,8 +55,8 @@ Landed after the merge, from the review of #322:
   `RecursionError`, so a hostile or buggy `data:` line cannot end a healthy
   stream.
 - **End-of-stream flush.** `_AnthropicSseUsageReader.flush()` reads a final
-  line the body left unterminated; the forwarding branch calls it when the
-  body ends. The subscription relay has no such flush yet.
+  line the body left unterminated; the forwarding branch calls it however
+  its read loop is left. The subscription relay has no such flush yet.
 
 ## Out of scope
 

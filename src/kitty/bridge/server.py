@@ -7897,10 +7897,10 @@ class BridgeServer:
                                             # connector closes the unconsumed body; the upstream may
                                             # see a reset on its next write.
                                             break
-                                    else:
-                                        # The body ended: read a final line it left unterminated.
-                                        usage_reader.flush()
                                 finally:
+                                    # However the loop was left, the reader is fed no more:
+                                    # read a final line the body left unterminated.
+                                    usage_reader.flush()
                                     # Bytes may already have reached the client even if
                                     # the iteration raised, so the partial tool_use is
                                     # still worth reporting.

@@ -220,6 +220,20 @@ class TestStreamedMessagesUsage:
         assert record["output_tokens"] == _OUTPUT_TOKENS
 
     @pytest.mark.asyncio
+    async def test_a_body_ending_without_a_newline_still_records_its_output_tokens(self):
+        """The handler flushes the reader, so an unterminated final ``message_delta`` counts."""
+        # End the body on ``message_delta``, the line carrying the output count.
+        body = _render_sse(_events()[:-1]).rstrip("\n")
+
+        server, status, _ = await _post(
+            CustomAnthropicAdapter(), "claude-sonnet-4-6", stream=True, upstream_body=body,
+            content_type="text/event-stream",
+        )
+
+        assert status == 200
+        assert _only_record(server)["output_tokens"] == _OUTPUT_TOKENS
+
+    @pytest.mark.asyncio
     async def test_reading_the_usage_leaves_the_forwarded_bytes_unchanged(self):
         """The accounting is local: the client still receives the upstream body byte for byte."""
         upstream_sse = _render_sse(_events())

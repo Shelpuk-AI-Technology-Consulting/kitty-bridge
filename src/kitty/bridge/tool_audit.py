@@ -431,7 +431,9 @@ class ToolUseAuditor:
                 continue
             try:
                 event = json.loads(payload.decode("utf-8", errors="replace"))
-            except json.JSONDecodeError:
+            except (json.JSONDecodeError, RecursionError):
+                # Untrusted upstream bytes: a deeply nested line is skipped, as
+                # the usage reader fed beside this auditor skips it.
                 continue
             if isinstance(event, dict):
                 self._handle(event)
