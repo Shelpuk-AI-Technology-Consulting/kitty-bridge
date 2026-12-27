@@ -1443,7 +1443,8 @@ class TestGetMaxContextChars:
         """Models with very large context are capped at _MAX_REQUEST_CHARS."""
         server = _make_server()
         server._active_provider = StubProvider()
-        server._active_model = "google/gemini-2.5-flash"
+        # ``gemini-2.5-flash`` until the 2026-12 refresh dropped it from the table.
+        server._active_model = "google/gemini-3.5-flash"
         server._active_provider_config = {}
         server._backends = None
         # gemini has 1M context → ~4.2M chars, capped at _MAX_REQUEST_CHARS (4M)

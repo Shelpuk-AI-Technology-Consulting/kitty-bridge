@@ -431,7 +431,10 @@ class ToolUseAuditor:
                 continue
             try:
                 event = json.loads(payload.decode("utf-8", errors="replace"))
-            except json.JSONDecodeError:
+            except (json.JSONDecodeError, RecursionError):
+                # Untrusted upstream bytes: a line nested past the recursion
+                # limit is skipped, as the usage reader fed beside this auditor
+                # skips it. Assembled tool arguments are guarded in ``_close``.
                 continue
             if isinstance(event, dict):
                 self._handle(event)
@@ -528,7 +531,9 @@ class ToolUseAuditor:
 
         try:
             tool_input = json.loads(text)
-        except json.JSONDecodeError:
+        except (json.JSONDecodeError, RecursionError):
+            # Arguments nested past the recursion limit are reported like any
+            # other unreadable ones, rather than disabling the audit.
             # Invalid accumulated JSON is itself worth seeing — it is the
             # serialization defect the issue's corroborating report describes.
             # Length only, never the bytes: they may be a truncated payload.

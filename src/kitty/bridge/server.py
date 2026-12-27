@@ -1766,7 +1766,9 @@ def _anthropic_sse_usage(line: bytes, usage: dict) -> bool:
         return False
     try:
         event = json.loads(stripped[5:])
-    except ValueError:
+    except (ValueError, RecursionError):
+        # Untrusted upstream bytes: a deeply nested line must not escape as an
+        # error and end a healthy stream (the hazard ``PreambleHold`` guards).
         return False
     if not isinstance(event, dict):
         return False
@@ -1791,9 +1793,11 @@ class _AnthropicSseUsageReader:
     The forwarding branches write upstream bytes to the client unchanged; this
     reader sees the same bytes afterwards and keeps only the counters
     ``_anthropic_sse_usage`` finds on complete lines, so chunk boundaries that
-    cut a line in two are harmless (issue #316). A newline-less run past
-    ``_SSE_MAX_LINE_BYTES`` is dropped and reading resumes at the next line
-    boundary: only local attribution degrades, never the forwarded stream.
+    cut a line in two are harmless (issue #316). Complete lines are read
+    first, whatever the size of the chunk that carried them; only a
+    newline-less remainder past ``_SSE_MAX_LINE_BYTES`` is dropped, and reading
+    resumes at the next line boundary: only local attribution degrades, never
+    the forwarded stream.
 
     Attributes:
         usage: The counters read so far, under the keys ``_log_usage`` reads.
@@ -1801,6 +1805,7 @@ class _AnthropicSseUsageReader:
     """
 
     def __init__(self) -> None:
+        """Start with an empty buffer and nothing recorded."""
         self._buffer = b""
         self.usage: dict = {}
         self.seen = False
@@ -1812,13 +1817,27 @@ class _AnthropicSseUsageReader:
             data: The next raw bytes of the stream, exactly as forwarded.
         """
         self._buffer += data
-        if len(self._buffer) > _SSE_MAX_LINE_BYTES:
-            logger.warning("Messages SSE line exceeded the cap; dropping the buffered line for usage accounting")
-            self._buffer = b""
+        # Drain before capping: one oversized block (a ``PreambleHold`` release
+        # at its own 10 MiB cap) still carries complete lines worth reading.
         while b"\n" in self._buffer:
             line, _, self._buffer = self._buffer.partition(b"\n")
             if _anthropic_sse_usage(line, self.usage):
                 self.seen = True
+        if len(self._buffer) > _SSE_MAX_LINE_BYTES:
+            logger.warning("Messages SSE line exceeded the cap; dropping the buffered line for usage accounting")
+            self._buffer = b""
+
+    def flush(self) -> None:
+        """Read a final line the stream ended without terminating.
+
+        Call once the reader will be fed no more: the body ended, or the read
+        loop was left early on a held error event. A front-end that closes
+        right after its last ``data:`` line, with no trailing newline, would
+        otherwise leave that line's counters unread.
+        """
+        line, self._buffer = self._buffer, b""
+        if line and _anthropic_sse_usage(line, self.usage):
+            self.seen = True
 
 
 def _token_count(value: object) -> int:
@@ -7880,6 +7899,9 @@ class BridgeServer:
                                             # see a reset on its next write.
                                             break
                                 finally:
+                                    # However the loop was left, the reader is fed no more:
+                                    # read a final line the body left unterminated.
+                                    usage_reader.flush()
                                     # Bytes may already have reached the client even if
                                     # the iteration raised, so the partial tool_use is
                                     # still worth reporting.
