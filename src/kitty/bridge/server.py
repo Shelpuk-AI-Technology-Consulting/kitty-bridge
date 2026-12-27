@@ -1830,7 +1830,8 @@ class _AnthropicSseUsageReader:
     def flush(self) -> None:
         """Read a final line the stream ended without terminating.
 
-        Call once when the upstream body has ended. A front-end that closes
+        Call once the reader will be fed no more: the body ended, or the read
+        loop was left early on a held error event. A front-end that closes
         right after its last ``data:`` line, with no trailing newline, would
         otherwise leave that line's counters unread.
         """
