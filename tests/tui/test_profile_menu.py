@@ -839,9 +839,9 @@ class TestCreateProfileFlowOAuth:
         ):
             profile = create(store, cred_store)
 
-        assert profile.model == "gpt-6-sol"
+        assert profile.model == "gpt-6.2-sol"
         # KBR-322: the prompt advertises the value an empty answer produces.
-        assert mock_text.call_args_list[0].args[0] == "Model (default: gpt-6-sol): "
+        assert mock_text.call_args_list[0].args[0] == "Model (default: gpt-6.2-sol): "
 
     def test_anthropic_subscription_uses_default_model(self, store: ProfileStore, cred_store: CredentialStore) -> None:
         """The subscription prompt offers a Claude default, not the OpenRouter example."""
@@ -862,7 +862,7 @@ class TestCreateProfileFlowOAuth:
         ):
             profile = create(store, cred_store)
 
-        assert profile.model == "claude-sonnet-4-6"
+        assert profile.model == "claude-sonnet-5-6"
 
     def test_oauth_provider_session_file_is_accessible(self, store: ProfileStore, cred_store: CredentialStore) -> None:
         """Credential store holds a path to an existing session file for OAuth profiles."""

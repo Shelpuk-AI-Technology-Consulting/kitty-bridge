@@ -37,14 +37,14 @@ _RETIRED_FROM_CHATGPT_SIGN_IN = frozenset(
 
 def test_openai_subscription_default_is_currently_served() -> None:
     """The declared OpenAI default is not an id retired from the ChatGPT sign-in path."""
-    assert SUBSCRIPTION_DEFAULT_MODELS["openai_subscription"] == "gpt-6-sol"
+    assert SUBSCRIPTION_DEFAULT_MODELS["openai_subscription"] == "gpt-6.2-sol"
     assert SUBSCRIPTION_DEFAULT_MODELS["openai_subscription"] not in _RETIRED_FROM_CHATGPT_SIGN_IN
 
 
-def test_anthropic_subscription_default_is_unchanged() -> None:
-    """The Anthropic default stays ``claude-sonnet-4-6``."""
-    # Out of scope for KBR-322: previous-generation but still served.
-    assert SUBSCRIPTION_DEFAULT_MODELS["anthropic_subscription"] == "claude-sonnet-4-6"
+def test_anthropic_subscription_default_is_the_current_sonnet() -> None:
+    """The Anthropic default is ``claude-sonnet-5-6``."""
+    # KBR-329: moved from claude-sonnet-4-6, two generations behind.
+    assert SUBSCRIPTION_DEFAULT_MODELS["anthropic_subscription"] == "claude-sonnet-5-6"
 
 
 def test_defaults_are_declared_only_for_real_subscription_providers() -> None:

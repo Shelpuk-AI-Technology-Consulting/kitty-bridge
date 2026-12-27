@@ -64,7 +64,7 @@ logger = logging.getLogger(__name__)
 # ``SUBSCRIPTION_DEFAULT_MODELS``: the bridge imports this module and may not
 # reach ``kitty.profiles`` (import-linter). ``tests/test_subscription_default_models.py``
 # holds the two equal (KBR-322).
-_FALLBACK_MODEL = "gpt-6-sol"
+_FALLBACK_MODEL = "gpt-6.2-sol"
 
 
 class _CurlResponse(Protocol):

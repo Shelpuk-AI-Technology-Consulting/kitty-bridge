@@ -150,7 +150,7 @@ $ kitty claude
 $ pip install kitty-bridge
 $ kitty setup
   ? Provider: openai_subscription
-  ? Model: gpt-6-sol
+  ? Model: gpt-6.2-sol
 
   Opening browser for OpenAI authentication...
 
@@ -166,16 +166,15 @@ profile gets its own independent session.
 The Model value is sent to OpenAI's subscription backend (Kitty strips a `vendor/` prefix if you typed one — unlike the
 Claude subscription relay below, which never rewrites the model), and OpenAI rotates that list independently of Kitty releases
 — `gpt-5.3-codex` (the wizards' earlier suggested default), `gpt-5.4` and `gpt-5.5` have all retired from it.
-The wizards now suggest `gpt-6-sol`; pressing Enter at the model prompt accepts it. Current ids at
-the time of writing: `gpt-6-sol`, `gpt-6-luna` and the newer `gpt-6.1-sol` from the GPT-6 generation, `gpt-6.2-sol` and
-`gpt-6.2-astra` from GPT-6.2 (1,050,000-token window; Kitty 1.25.1 or newer, see
+The wizards now suggest `gpt-6.2-sol`; pressing Enter at the model prompt accepts it. Current ids at
+the time of writing: `gpt-6.2-sol` and `gpt-6.2-astra` from GPT-6.2 (1,050,000-token window; Kitty 1.25.1 or newer, see
 [the empty 400](#api-error-400-openai-subscription-error-400-with-nothing-after-the-colon); a window catalog synced
-before the upgrade can keep the old 200,000 default for up to a day, until its next daily refresh), plus the
-still-served GPT-5.6 generation `gpt-5.6-terra` (mid-tier — OpenAI's ["balance of capability, speed, and cost for
-everyday work"](https://help.openai.com/en/articles/20001354-gpt-6-and-other-models-in-chatgpt)) and `gpt-5.6-luna`
-(lightest), each tier with a `-pro` variant on Pro subscriptions, and the
-[Astra models](#using-gpt-6-astra-with-your-subscription) documented below. When a name is rejected, the model picker
-in the ChatGPT UI — or `codex` itself — shows the exact live list.
+before the upgrade can keep the old 200,000 default for up to a day, until its next daily refresh), plus the earlier
+`gpt-6.1-sol`, `gpt-6-sol` and `gpt-6-luna` (lightest), each tier with a `-pro` variant on Pro subscriptions, and the
+[Astra models](#using-gpt-6-astra-with-your-subscription) documented below. OpenAI also offers `gpt-6.3-astra` and
+`gpt-6.1-terra`; Kitty has no window figure for them yet and assumes 200,000 tokens. GPT-5.6 Sol and Terra have been
+removed from Codex's model picker for most users. When a name is rejected, the model picker in the ChatGPT UI — or
+`codex` itself — shows the exact live list.
 
 ### Example: Use your Claude subscription with Claude Code
 
@@ -183,7 +182,7 @@ in the ChatGPT UI — or `codex` itself — shows the exact live list.
 $ pip install kitty-bridge
 $ kitty setup
   ? Provider: Anthropic Claude.ai Subscription (Claude Code only)
-  ? Model: claude-opus-5-5
+  ? Model: claude-opus-5-6
 
 $ kitty claude
   ✓ Bridge running on port <random_port>
@@ -212,10 +211,11 @@ Kitty translates nothing else in the request — so the dot names from Kitty's b
 catalog (`src/kitty/providers/model_metadata.json`, refreshed from OpenRouter — e.g. `anthropic/claude-opus-5.5`) and a
 `vendor/` prefix are not valid here: both reach Anthropic as typed and are rejected with a model-not-found error. What
 the value must do is name a model Anthropic serves, in the dash-separated id form Anthropic documents. Current ids at
-the time of writing: `claude-opus-5-5` (Opus 5.5), `claude-sonnet-5-5` (Sonnet 5.5), `claude-haiku-5-5` (Haiku 5.5)
-and `claude-fable-5-1` (Fable 5.1 — included on paid plans, but drawing from a separate allowance of 50% of your
-weekly usage limits rather than the general pool); the wizard's suggested default, `claude-sonnet-4-6`, is the
-previous generation and still served. The dash-separated id is what to type — it is the form Anthropic documents, and
+the time of writing: `claude-opus-5-6` (Opus 5.6), `claude-sonnet-5-6` (Sonnet 5.6), `claude-haiku-5-5` (Haiku 5.5)
+and `claude-fable-5-2` (Fable 5.2 — included on Max, Ultra and premium seats, where Fable models can use up to 50% of
+your weekly usage limits; Pro and standard seats pay for it with usage credits);
+the wizard's suggested default, `claude-sonnet-5-6`, is the current Sonnet (it needs Claude Code 2.1.354 or later; run
+`claude update` if yours is older). The dash-separated id is what to type — it is the form Anthropic documents, and
 it removes one variable when a request fails. Anthropic's model documentation
 (https://platform.claude.com/docs/en/models/overview) and the model list inside a Claude Code session show the live
 set; the paid-plan inclusion (and the Fable 50% carve-out) is documented in
@@ -276,7 +276,7 @@ through the same backend Kitty already uses. After signing in, pick the Astra mo
 ```bash
 $ kitty auth openai
   ... (device-code or browser login as above) ...
-  ? Model name (default: gpt-6-sol): gpt-6-astra
+  ? Model name (default: gpt-6.2-sol): gpt-6-astra
   ? Profile name (default: openai-sub): astra
 
 $ kitty claude
