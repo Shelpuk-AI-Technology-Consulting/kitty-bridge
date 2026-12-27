@@ -37,6 +37,8 @@ from kitty.providers.anthropic import AnthropicAdapter
 from kitty.providers.base import ProviderAdapter
 from kitty.providers.custom_anthropic import CustomAnthropicAdapter
 from kitty.providers.minimax_token import MiniMaxTokenAnthropicAdapter
+from kitty.providers.opencode import OpenCodeGoAdapter
+from kitty.providers.zai_anthropic import ZaiAnthropicAdapter
 from kitty.types import BridgeProtocol
 
 #: The input count the upstream reports on ``message_start``.
@@ -183,11 +185,14 @@ def _only_record(server: BridgeServer) -> dict:
 
 
 #: Adapters whose ``/v1/messages`` streams take the forwarding branch: the
-#: native-passthrough one the issue names, and two Messages-routed translated ones.
+#: native-passthrough ones (the one the issue names, and Z.AI's) and the
+#: Messages-routed translated ones.
 _MESSAGES_WIRE_ADAPTERS = [
     pytest.param(CustomAnthropicAdapter, "claude-sonnet-4-6", id="custom_anthropic-native"),
     pytest.param(AnthropicAdapter, "claude-opus-4-6", id="anthropic-forwarded"),
     pytest.param(MiniMaxTokenAnthropicAdapter, "MiniMax-M3", id="minimax_token-forwarded"),
+    pytest.param(ZaiAnthropicAdapter, "glm-5.2", id="zai_anthropic-native"),
+    pytest.param(OpenCodeGoAdapter, "minimax-m2.7", id="opencode_go-messages-model"),
 ]
 
 
@@ -299,5 +304,38 @@ class TestAnthropicSseUsageReader:
 
         reader.feed(b"data: " + b"x" * _SSE_MAX_LINE_BYTES)
         reader.feed(b"\n" + _render_sse(_events()).encode())
+
+        assert reader.usage == {"prompt_tokens": _INPUT_TOKENS, "completion_tokens": _OUTPUT_TOKENS}
+
+    def test_complete_lines_in_one_over_cap_block_are_still_read(self):
+        """A single block past the cap keeps the usage on its newline-terminated lines.
+
+        ``PreambleHold`` hands back its whole buffer at once when it reaches its
+        own 10 MiB cap, so ``message_start`` can arrive inside an over-cap block.
+        """
+        reader = _AnthropicSseUsageReader()
+
+        reader.feed(_render_sse(_events()).encode() + b"data: " + b"x" * _SSE_MAX_LINE_BYTES)
+
+        assert reader.usage == {"prompt_tokens": _INPUT_TOKENS, "completion_tokens": _OUTPUT_TOKENS}
+
+    def test_a_deeply_nested_line_is_ignored_not_raised(self):
+        """JSON nested past the recursion limit is skipped and later events are still read."""
+        reader = _AnthropicSseUsageReader()
+
+        reader.feed(b"data: " + b"[" * 200_000 + b"\n")
+        reader.feed(_render_sse(_events()).encode())
+
+        assert reader.usage == {"prompt_tokens": _INPUT_TOKENS, "completion_tokens": _OUTPUT_TOKENS}
+
+    def test_flush_reads_a_final_line_left_unterminated(self):
+        """A body that ends without a trailing newline still yields its last usage block."""
+        # End the body on ``message_delta``, the line carrying the output count.
+        body = _render_sse(_events()[:-1]).encode().rstrip(b"\n")
+        reader = _AnthropicSseUsageReader()
+
+        reader.feed(body)
+        assert "completion_tokens" not in reader.usage
+        reader.flush()
 
         assert reader.usage == {"prompt_tokens": _INPUT_TOKENS, "completion_tokens": _OUTPUT_TOKENS}
