@@ -91,12 +91,12 @@ PROVIDER_LABELS: dict[str, str] = {
 # before the session is proven to work, and a lookup failure there would block
 # setup outright. The user can always type another id at the prompt.
 #
-# ``gpt-6-sol`` is OpenAI's documented replacement for the retired Codex-with-
-# ChatGPT-sign-in models (learn.chatgpt.com/docs/models, 2026-11).
-# ``claude-sonnet-4-6`` is previous-generation but still served.
+# ``gpt-6.2-sol`` is OpenAI's recommended everyday model for ChatGPT sign-in
+# (learn.chatgpt.com/docs/models, 2026-12). ``claude-sonnet-5-6`` is the current
+# Sonnet (platform.claude.com/docs/en/models/overview, 2026-12).
 SUBSCRIPTION_DEFAULT_MODELS: dict[str, str] = {
-    "openai_subscription": "gpt-6-sol",
-    "anthropic_subscription": "claude-sonnet-4-6",
+    "openai_subscription": "gpt-6.2-sol",
+    "anthropic_subscription": "claude-sonnet-5-6",
 }
 
 PROVIDER_SECTIONS: list[tuple[str, list[str]]] = [

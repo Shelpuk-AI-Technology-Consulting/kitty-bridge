@@ -272,7 +272,7 @@ class TestAuthOpenaiProfileCreation:
     def test_auth_cmd_uses_default_model_and_profile_name(
         self, store: ProfileStore, cred_store: CredentialStore
     ) -> None:
-        """When user accepts defaults (presses Enter), gpt-6-sol and openai-sub are used."""
+        """When user accepts defaults (presses Enter), gpt-6.2-sol and openai-sub are used."""
         session = _make_oauth_session()
 
         # Simulate empty inputs → defaults used
@@ -287,9 +287,9 @@ class TestAuthOpenaiProfileCreation:
 
             profile = asyncio.run(run_auth_openai(store, cred_store))
 
-        assert profile.model == "gpt-6-sol"
+        assert profile.model == "gpt-6.2-sol"
         # KBR-322: the prompt advertises the value an empty answer produces.
-        assert mock_text.call_args_list[0].args[0] == "Model name (default: gpt-6-sol): "
+        assert mock_text.call_args_list[0].args[0] == "Model name (default: gpt-6.2-sol): "
         assert profile.name == "openai-sub"
 
     def test_auth_cmd_raises_if_oauth_flow_fails(self, store: ProfileStore, cred_store: CredentialStore) -> None:
