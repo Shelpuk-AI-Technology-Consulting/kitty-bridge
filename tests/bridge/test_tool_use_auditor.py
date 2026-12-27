@@ -280,6 +280,31 @@ class TestAuditorIsTotal:
 
         assert any("not valid JSON" in r.getMessage() for r in caplog.records)
 
+    def test_deeply_nested_argument_json_warns_and_keeps_auditing(self, caplog):
+        """Arguments nested past the recursion limit take the invalid-JSON path.
+
+        They must not reach the containment arm, which would end the audit for
+        the rest of the response.
+        """
+        auditor = ToolUseAuditor({}, backend="b")
+        with caplog.at_level(logging.WARNING, logger=AUDIT_LOGGER):
+            auditor.feed(_tool_use_stream("Read", "[" * 200_000))
+            auditor.finish()
+
+        assert any("not valid JSON" in r.getMessage() for r in caplog.records)
+        assert auditor._disabled is False
+
+    def test_a_deeply_nested_line_is_skipped_and_auditing_continues(self, caplog):
+        """A ``tool_use`` line nested past the recursion limit does not disable the audit."""
+        auditor = ToolUseAuditor({}, backend="b")
+        with caplog.at_level(logging.WARNING, logger=AUDIT_LOGGER):
+            auditor.feed(b'data: {"tool_use": ' + b"[" * 200_000 + b"\n\n")
+            auditor.feed(_tool_use_stream("Read", '{"path": ]'))
+            auditor.finish()
+
+        assert auditor._disabled is False
+        assert any("not valid JSON" in r.getMessage() for r in caplog.records)
+
     def test_oversized_arguments_are_abandoned_without_raising(self):
         """AC-5.3 — a runaway upstream must not exhaust memory through the auditor."""
         auditor = ToolUseAuditor({}, backend="b")
