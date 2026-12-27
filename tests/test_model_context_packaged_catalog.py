@@ -91,6 +91,11 @@ Verified sources (2026-08, via Kindly Web Search):
   recorded exception to D2), the pin takes the family's figure, the lower one:
   if a ``-pro`` window turns out larger, the cost is compacting a little
   early, while without the pin it is compacting at 200k.
+- Figures that are deliberately not pins (SYSTEM_DESIGN §17.3 D6, D7), both
+  verified 2026-12-27: the ChatGPT-subscription windows are the
+  ``context_window`` values in openai/codex
+  ``codex-rs/models-manager/models.json``; the Claude 1M list is from Claude
+  Code's "Extended context" documentation.
 """
 
 from __future__ import annotations
@@ -336,25 +341,161 @@ class TestDeepSeekFlashProfiles:
         assert get_balancing_min_context_tokens(backends) == 1_000_000
 
 
-class TestGpt62SubscriptionProfile:
-    """A ChatGPT-subscription profile naming a GPT-6.2 model gets its 1,050,000 window."""
+class TestChatGptSubscriptionWindows:
+    """A ChatGPT subscription resolves Codex's window, not the paid API's (KBR-330)."""
 
-    @pytest.mark.parametrize("model", ["gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.2-sol-pro", "gpt-6.2-astra-pro"])
-    def test_openai_subscription_profile_resolves_the_sibling_window(self, model):
-        """Resolve the pin through a validated ``Profile`` rather than a bare lookup."""
-        import uuid
-
-        from kitty.profiles.schema import Profile
+    @pytest.mark.parametrize(
+        "model,expected",
+        [
+            ("gpt-6.3-astra", 272_000),
+            ("gpt-6.2-sol", 500_000),
+            ("gpt-6.2-astra", 272_000),
+            ("gpt-6.1-sol", 500_000),
+            ("gpt-6.1-terra", 500_000),
+            ("gpt-6-astra", 272_000),
+            ("gpt-6-sol", 272_000),
+            ("gpt-6-luna", 272_000),
+            ("gpt-5.6-sol", 272_000),
+            ("gpt-5.6-terra", 272_000),
+            ("gpt-5.6-luna", 272_000),
+            ("gpt-5.5", 272_000),
+            ("gpt-6.2-sol-pro", 500_000),
+            ("openai/gpt-6.2-sol", 500_000),
+            ("GPT-6.2-Sol-Pro", 500_000),
+        ],
+    )
+    def test_openai_subscription_resolves_the_codex_window(self, model, expected):
+        """Resolve each listed id, its ``-pro`` variant and its spellings."""
         from kitty.providers.model_context import get_model_context_tokens
 
-        profile = Profile(
-            name="gpt-6-2",
-            provider="openai_subscription",
-            model=model,
-            auth_ref=str(uuid.uuid4()),
-        )
+        assert get_model_context_tokens("openai_subscription", model, {}) == expected
 
-        assert get_model_context_tokens(profile.provider, profile.model, profile.provider_config) == 1_050_000
+    def test_the_api_route_keeps_the_api_window(self):
+        """The same id behind an API key is unaffected."""
+        from kitty.providers.model_context import get_model_context_tokens
+
+        assert get_model_context_tokens("openai", "gpt-6.2-sol", {}) == 1_050_000
+
+    def test_a_higher_profile_setting_cannot_raise_the_subscription_window(self):
+        """A ``context_window`` above what the service allows is ignored."""
+        from kitty.providers.model_context import get_model_context_tokens
+
+        config = {"context_window": 900_000}
+
+        assert get_model_context_tokens("openai_subscription", "gpt-6.2-sol", config) == 500_000
+
+    def test_a_lower_profile_setting_is_honoured(self):
+        """A user can always compact earlier."""
+        from kitty.providers.model_context import get_model_context_tokens
+
+        config = {"context_window": 200_000}
+
+        assert get_model_context_tokens("openai_subscription", "gpt-6.2-sol", config) == 200_000
+
+    def test_an_unlisted_model_never_takes_an_api_sized_window(self):
+        """A model Codex does not list is capped at Codex's common window."""
+        from kitty.providers.model_context import get_model_context_tokens
+
+        config = {"context_window": 1_050_000}
+
+        assert get_model_context_tokens("openai_subscription", "gpt-6-sol-mini", config) == 272_000
+
+    @pytest.mark.parametrize("model,ceiling", [("gpt-6.2-sol", 500_000), ("gpt-6-sol-mini", 272_000)])
+    def test_an_ignored_setting_is_logged(self, model, ceiling, caplog):
+        """A too-high ``context_window`` leaves a trace for listed and unlisted ids."""
+        from kitty.providers import model_context
+
+        model_context._log_shadowed_subscription_window.cache_clear()
+        with caplog.at_level("INFO", logger=model_context.__name__):
+            model_context.get_model_context_tokens("openai_subscription", model, {"context_window": 900_000})
+
+        assert f"{model} on a ChatGPT subscription to {ceiling} tokens" in caplog.text
+
+    def test_an_invalid_setting_is_warned_about(self, caplog):
+        """A listed model still reports a ``context_window`` that is not a number."""
+        from kitty.providers.model_context import get_model_context_tokens
+
+        with caplog.at_level("WARNING", logger="kitty.providers.model_context"):
+            window = get_model_context_tokens("openai_subscription", "gpt-6.2-sol", {"context_window": "lots"})
+
+        assert window == 500_000
+        assert "Invalid provider_config context_window" in caplog.text
+
+    def test_a_lower_setting_beats_a_pin_on_an_unlisted_model(self):
+        """A pin synced after this release must not remove the user's remedy."""
+        from kitty.providers.model_context import get_model_context_tokens
+
+        config = {"context_window": 100_000}
+
+        assert get_model_context_tokens("openai_subscription", "MiniMax-M4", config) == 100_000
+
+    def test_an_unlisted_subscription_model_resolves_as_before(self):
+        """An id Codex does not list still honours the profile setting."""
+        from kitty.providers.model_context import get_model_context_tokens
+
+        config = {"context_window": 123_000}
+
+        assert get_model_context_tokens("openai_subscription", "my-private-model", config) == 123_000
+
+    def test_a_balancing_pool_is_capped_by_the_subscription_member(self):
+        """The pool budget takes the subscription member's smaller window."""
+        from kitty.providers.model_context import get_balancing_min_context_tokens
+
+        backends = [("openai", "gpt-6.2-sol", {}), ("openai_subscription", "gpt-6.2-sol", {})]
+
+        assert get_balancing_min_context_tokens(backends) == 500_000
+
+    def test_the_wizard_default_has_a_listed_window(self):
+        """A new default must arrive with its subscription window."""
+        from kitty.profiles.schema import SUBSCRIPTION_DEFAULT_MODELS
+        from kitty.providers.model_context import get_model_context_tokens
+
+        default = SUBSCRIPTION_DEFAULT_MODELS["openai_subscription"]
+
+        assert get_model_context_tokens("openai_subscription", default, {}) == 500_000
+
+
+class TestClaudeWindows:
+    """Current Claude ids in Anthropic's dash spelling resolve 1M (KBR-330)."""
+
+    @pytest.mark.parametrize(
+        "model",
+        [
+            "claude-fable-5",
+            "claude-fable-5-1",
+            "claude-fable-5-2",
+            "claude-sonnet-5",
+            "claude-sonnet-5-5",
+            "claude-sonnet-5-6",
+            "claude-haiku-5-5",
+            "claude-opus-4-7",
+            "claude-opus-4-8",
+            "claude-opus-5",
+            "claude-opus-5-5",
+            "claude-opus-5-6",
+            "anthropic/claude-sonnet-5-6",
+        ],
+    )
+    def test_a_one_million_model_resolves(self, model):
+        """Resolve the id a real Anthropic profile carries."""
+        from kitty.providers.model_context import get_model_context_tokens
+
+        assert get_model_context_tokens("anthropic", model, {}) == 1_000_000
+
+    def test_a_profile_setting_still_wins(self):
+        """A gateway capped below 1M stays protected by ``context_window``."""
+        from kitty.providers.model_context import get_model_context_tokens
+
+        config = {"context_window": 200_000}
+
+        assert get_model_context_tokens("custom_anthropic", "claude-sonnet-5-6", config) == 200_000
+
+    @pytest.mark.parametrize("model", ["claude-sonnet-4-6", "claude-opus-4-6"])
+    def test_models_needing_the_long_context_variant_are_not_raised(self, model):
+        """4.6 reaches 1M only through ``[1m]``, so the bare id keeps the default."""
+        from kitty.providers.model_context import get_model_context_tokens
+
+        assert get_model_context_tokens("anthropic", model, {}) == 200_000
 
 
 class TestPackagedCatalogPriority:

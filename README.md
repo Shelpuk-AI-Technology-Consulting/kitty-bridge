@@ -167,14 +167,18 @@ The Model value is sent to OpenAI's subscription backend (Kitty strips a `vendor
 Claude subscription relay below, which never rewrites the model), and OpenAI rotates that list independently of Kitty releases
 — `gpt-5.3-codex` (the wizards' earlier suggested default), `gpt-5.4` and `gpt-5.5` have all retired from it.
 The wizards now suggest `gpt-6.2-sol`; pressing Enter at the model prompt accepts it. Current ids at
-the time of writing: `gpt-6.2-sol` and `gpt-6.2-astra` from GPT-6.2 (1,050,000-token window; Kitty 1.25.1 or newer, see
-[the empty 400](#api-error-400-openai-subscription-error-400-with-nothing-after-the-colon); a window catalog synced
-before the upgrade can keep the old 200,000 default for up to a day, until its next daily refresh), plus the earlier
-`gpt-6.1-sol`, `gpt-6-sol` and `gpt-6-luna` (lightest), each tier with a `-pro` variant on Pro subscriptions, and the
-[Astra models](#using-gpt-6-astra-with-your-subscription) documented below. OpenAI also offers `gpt-6.3-astra` and
-`gpt-6.1-terra`; Kitty has no window figure for them yet and assumes 200,000 tokens. GPT-5.6 Sol and Terra have been
-removed from Codex's model picker for most users. When a name is rejected, the model picker in the ChatGPT UI — or
-`codex` itself — shows the exact live list.
+the time of writing: `gpt-6.2-sol` and `gpt-6.2-astra` from GPT-6.2 (Kitty 1.25.1 or newer, see
+[the empty 400](#api-error-400-openai-subscription-error-400-with-nothing-after-the-colon)), `gpt-6.1-sol`,
+`gpt-6.1-terra`, `gpt-6-sol` and `gpt-6-luna` (lightest), each tier with a `-pro` variant on Pro subscriptions, and the
+[Astra models](#using-gpt-6-astra-with-your-subscription) documented below. GPT-5.6 Sol and Terra have been removed from
+Codex's model picker for most users. OpenAI offers `gpt-6.3-astra` only to a newer Codex client than the one Kitty
+reports, so do not expect it to work yet. When a name is rejected, the model picker in the ChatGPT UI — or `codex`
+itself — shows the exact live list.
+
+A subscription has a smaller context window than the paid API for the same model, and Kitty sizes the conversation
+from the subscription figure: 500,000 tokens for `gpt-6.2-sol`, `gpt-6.1-sol`, `gpt-6.1-terra` and their `-pro`
+variants, 272,000 for the other models listed above, and never more than 272,000 for any other name. A lower
+`context_window` in the profile's `provider_config` is honoured; a higher one is not.
 
 ### Example: Use your Claude subscription with Claude Code
 

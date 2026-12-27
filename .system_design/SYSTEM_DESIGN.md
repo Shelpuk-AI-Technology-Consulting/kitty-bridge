@@ -2872,8 +2872,9 @@ kind, which is how this defect stayed invisible. That log reaches a file only un
 ### 17.2 The precedence chain and the matcher
 
 `get_model_context_tokens` resolves in order: pin catalog →
-`provider_config["context_window"]` → metadata table →
-`DEFAULT_CONTEXT_TOKENS` (200,000). Both catalogs share one matcher
+`provider_config["context_window"]` → metadata table → the dash-form Claude
+list (§17.3 D7) → `DEFAULT_CONTEXT_TOKENS` (200,000). `openai_subscription`
+adds a ceiling on top (§17.3 D6). Both catalogs share one matcher
 (`_match_catalog` / `_resolve_catalog`): exact lowercase id, a
 `/`-delimited suffix in either direction (`gpt-4o` finds `openai/gpt-4o`;
 `z-ai/glm-5.2` finds `glm-5.2`), then one first-segment strip retry. An
@@ -2895,6 +2896,34 @@ driving compaction and oversized-request handling) and the launcher's
 | D3  | The OpenRouter `:free` spelling gets its own pin key (`minimax-m3.1-flash:free`) instead of relying on the metadata table                                                            | OpenRouter serves M3.1 Flash only as `minimax/minimax-m3.1-flash:free`; the matcher's suffix rule is `/`-delimited and never crosses the `:free` suffix, and the packaged metadata snapshot predates the model, so without the key the OpenRouter path resolves the 200k default and compacts ~5× too early. A metadata refresh would sweep in dozens of unrelated entries behind an API key for one row of value; the owner chose the two-key pin (2026-10-21). Cost, accepted: until the snapshot is refreshed the `:free` pin is the only source for that spelling, so removing it must be accompanied by a refresh — the pinning test makes the pin's presence explicit either way.                                            |
 | D4  | Pins use the bare cloud-native id, not the OpenRouter `vendor/id` form                                                                                                               | The bare key resolves exact matches (Anthropic-dialect paths: custom endpoints, coding plans) and vendor-prefixed queries alike through the suffix rule, so one row serves every path that names the model natively; a prefixed key would serve only the one dialect. The `:free` suffix is part of OpenRouter's id, not a vendor prefix, so it cannot be stripped by the first-segment retry — it stays in the key.                                                                                                                                                                                                                                                                                                        |
 | D5  | A tier variant with no per-id listing takes its family's verified figure, the lowest where sources disagree — an exception to D2, recorded per entry | `gpt-6.2-sol-pro` and `gpt-6.2-astra-pro` (v1.25.1): no source lists the first, and the one listing for the second (1.1M) disagrees with the family. Every GPT-6 `-pro` row in the metadata snapshot matches its base id at 1,050,000, and the README documents a `-pro` per tier, so without a pin a Pro subscriber compacts at the 200k default. The family figure risks compacting slightly early; no pin guarantees compacting ~5× early. Scope: only an id whose base model has a verified pin and whose family shows the variant at the base figure. Each such entry says so in its `EXPECTED_CATALOG` source note, and a per-id listing, once found, replaces the inference. |
+
+**D6 — A ChatGPT subscription has a lower ceiling** (`_SUBSCRIPTION_WINDOWS` in `model_context.py`, KBR-330).
+For `openai_subscription` only: a `context_window` wins over pins and metadata, capped at the ceiling; without
+one, a listed model takes the ceiling and any other resolves as in §17.2, capped.
+
+- **Why.** The same id has a different window on the two OpenAI routes: the paid API documents 1,050,000, while
+  the Codex client that owns the subscription route uses 272,000 or 500,000 (`context_window` in openai/codex
+  `codex-rs/models-manager/models.json`, read 2026-12-27). A flat, id-keyed pin cannot say both.
+- **Why the default and not `max_context_window` (872,000).** The larger figure is an opt-in Kitty does not
+  request, and whether the service grants it unasked is not verified. Too small a figure compacts early; too
+  large a figure can fail the request.
+- **Why a ceiling and not a pin.** A lower `context_window` is always safe and is the user's only remedy if the
+  service lowers a limit before a release does. A higher one would overstate, so it is ignored and logged.
+- **Unlisted models** are capped at 272,000, so a new model picked up by the metadata refresh cannot silently
+  take its API window.
+- **Why in code, not in the synced JSON.** Installed versions would ignore a new nested section with a warning on
+  every load, and the flat part cannot express a per-provider figure. Cost: a new subscription window needs a release.
+- **`-pro`** takes its base id's figure; Codex lists no `-pro` rows. D5's pins now matter only for other routes.
+- **Why no new API pins** for `gpt-6.3-astra` / `gpt-6.1-terra`: a merged pin reaches installed versions without
+  a release (§17.1), and those have no ceiling, so it would overstate their subscription window fivefold or twice.
+  The existing `gpt-6.2-*` pins already do this on installs that predate D6.
+
+**D7 — Dash-form Claude ids are a fallback, not pins** (`_CLAUDE_1M_MODELS`, KBR-330). The metadata table spells
+`claude-sonnet-4.6`; Anthropic profiles send `claude-sonnet-5-6`, which resolved 200,000 and made the bridge drop
+history early. The list is read after `context_window` and the metadata table, so a gateway capped at 200k stays
+protected; a pin would override that setting (D1). Sonnet 4.6 and Opus 4.6 are excluded: they reach 1M only
+through the `[1m]` variant. Bedrock (`us.anthropic.…`), dated and `[1m]` spellings are not matched and keep the
+previous result.
 
 ### 17.4 Verification
 

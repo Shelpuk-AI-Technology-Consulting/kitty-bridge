@@ -356,7 +356,80 @@ def _log_shadowed_context_window(provider: str, model: str, catalog_tokens: int,
     )
 
 
-def get_model_context_tokens(
+# A ChatGPT subscription goes through OpenAI's Codex service, whose windows are
+# smaller than the paid API's for the same ids (KBR-330, SYSTEM_DESIGN §17.3 D6).
+# Values: ``context_window`` in openai/codex codex-rs/models-manager/models.json.
+_SUBSCRIPTION_PROVIDER = "openai_subscription"
+# Ceiling for a subscription model Codex does not list: its common window.
+_SUBSCRIPTION_UNLISTED_CEILING = 272_000
+_SUBSCRIPTION_WINDOWS: dict[str, int] = {
+    "gpt-6.3-astra": 272_000,
+    "gpt-6.2-sol": 500_000,
+    "gpt-6.2-astra": 272_000,
+    "gpt-6.1-sol": 500_000,
+    "gpt-6.1-terra": 500_000,
+    "gpt-6-astra": 272_000,
+    "gpt-6-sol": 272_000,
+    "gpt-6-luna": 272_000,
+    "gpt-5.6-sol": 272_000,
+    "gpt-5.6-terra": 272_000,
+    "gpt-5.6-luna": 272_000,
+    "gpt-5.5": 272_000,
+}
+
+# Claude models with a 1M window, in Anthropic's dash spelling; the metadata table
+# uses dots. Read after the profile's own context_window (§17.3 D7).
+_CLAUDE_1M_MODELS = frozenset(
+    {
+        "claude-fable-5",
+        "claude-fable-5-1",
+        "claude-fable-5-2",
+        "claude-sonnet-5",
+        "claude-sonnet-5-5",
+        "claude-sonnet-5-6",
+        "claude-haiku-5-5",
+        "claude-opus-4-7",
+        "claude-opus-4-8",
+        "claude-opus-5",
+        "claude-opus-5-5",
+        "claude-opus-5-6",
+    }
+)
+
+
+def _lookup_subscription_window(model: str) -> int | None:
+    """Return Codex's window for a ChatGPT-subscription model, or None.
+
+    Args:
+        model: The model name as configured, in any case, with or without a
+            vendor prefix or a ``-pro`` suffix.
+
+    Returns:
+        The window in tokens, or ``None`` when Codex does not list the model.
+    """
+    # Codex lists no ``-pro`` rows, so a variant takes its base id's window.
+    key = _resolve_catalog(model.lower().removesuffix("-pro"), _SUBSCRIPTION_WINDOWS)
+    return None if key is None else _SUBSCRIPTION_WINDOWS[key]
+
+
+@cache
+def _log_shadowed_subscription_window(model: str, window: int, config_tokens: int) -> None:
+    """Report once that ``context_window`` exceeds the subscription's window.
+
+    Args:
+        model: The model name as configured.
+        window: The subscription window that applies.
+        config_tokens: The larger ``context_window`` the profile set.
+    """
+    logger.info(
+        "Kitty limits %s on a ChatGPT subscription to %d tokens; the profile's context_window of %d is ignored.",
+        model,
+        window,
+        config_tokens,
+    )
+
+
+def _general_context_tokens(
     provider: str,
     model: str,
     provider_config: dict | None = None,
@@ -368,6 +441,7 @@ def get_model_context_tokens(
        packaged model_context_overrides.json — highest priority.
     2. provider_config["context_window"] — per-profile manual override.
     3. Metadata table.
+    4. The dash-form Claude list, then the 200,000 default.
 
     Both catalogs are searched by :func:`_resolve_catalog`, so a model resolves
     the same window however it is spelled: bare, or carrying any single vendor
@@ -407,11 +481,55 @@ def get_model_context_tokens(
             return value
         logger.warning("Invalid context_length in metadata for %s", matched_id)
 
+    # Dash-form Claude ids the dot-form metadata table cannot match (D7).
+    if _resolve_catalog(model, _CLAUDE_1M_MODELS) is not None:
+        return 1_000_000
+
     # Nothing knows this model. Say so once per model rather than per request:
     # the budget is recomputed on every turn, and silence here is what let
     # KBR-151 size a conversation from a window the model does not have.
     _log_default_fallback(provider, model)
     return DEFAULT_CONTEXT_TOKENS
+
+
+def get_model_context_tokens(
+    provider: str,
+    model: str,
+    provider_config: dict | None = None,
+) -> int:
+    """Return the context window Kitty sizes a conversation against.
+
+    A ChatGPT subscription has smaller windows than the paid API, so for
+    ``openai_subscription`` the Codex figure is a ceiling: a lower
+    ``context_window`` is honoured, a higher one or an API-sized table entry is
+    not. Every other provider resolves through :func:`_general_context_tokens`.
+
+    Args:
+        provider: The provider type.
+        model: The model name as configured.
+        provider_config: The profile's ``provider_config``, if any.
+
+    Returns:
+        The context window in tokens.
+    """
+    if provider != _SUBSCRIPTION_PROVIDER:
+        return _general_context_tokens(provider, model, provider_config)
+
+    listed = _lookup_subscription_window(model)
+    ceiling = listed if listed is not None else _SUBSCRIPTION_UNLISTED_CEILING
+
+    # The user's own setting comes before any pin, but never above the ceiling.
+    config_tokens = _coerce_context_tokens((provider_config or {}).get("context_window"))
+    if config_tokens is not None:
+        if config_tokens > ceiling:
+            _log_shadowed_subscription_window(model, ceiling, config_tokens)
+        return min(config_tokens, ceiling)
+
+    if listed is not None:
+        if provider_config and "context_window" in provider_config:
+            logger.warning("Invalid provider_config context_window for %s/%s", provider, model)
+        return listed
+    return min(_general_context_tokens(provider, model, provider_config), ceiling)
 
 
 def get_balancing_min_context_tokens(
